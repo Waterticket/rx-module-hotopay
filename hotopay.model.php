@@ -382,7 +382,7 @@ class HotopayModel extends Hotopay
                 break;
 
             case 'exchangeratehost':
-                $driver = new \HotopayLib\Currency\driver\Exchangeratehost($config->exchangeratehost_api_key);
+                $driver = new \HotopayLib\Currency\driver\Exchangeratehost();
                 $currency_data = $driver->getLatestCurrency($from, $to);
                 break;
 

@@ -2,10 +2,7 @@
 namespace HotopayLib\Currency\driver;
 
 class Exchangeratehost {
-    private $api_key;
-
-    public function __construct(string $api_key) {
-        $this->api_key = $api_key;
+    public function __construct() {
     }
 
     public function getLatestCurrency(string $base = 'USD', array $symbols = ['KRW','JPY','CNY','EUR','USD'])
@@ -13,7 +10,7 @@ class Exchangeratehost {
         $curl = curl_init();
 
         curl_setopt_array($curl, array(
-            CURLOPT_URL => "https://api.exchangerate.host/latest?access_key=".$this->api_key."&symbols=".implode(',', $symbols)."&base=$base",
+            CURLOPT_URL => "https://allratestoday.com/api/compat/exchangerate-host/latest?symbols=".implode(',', $symbols)."&base=$base",
             CURLOPT_HTTPHEADER => array(
                 "Content-Type: application/json",
             ),
@@ -34,11 +31,12 @@ class Exchangeratehost {
         curl_close($curl);
         $result = json_decode($response);
 
-        if (!$result->success)
+        if (empty($result->success))
             throw new \Exception("Exchangeratehost API Error: $response");
 
         $arranged_data = array();
         $base = $result->base;
+        $result->rates->{$base} = 1; // 응답에 기준 통화가 없지만 USD 환산에 필요함
         foreach ($result->rates as $key => $value) {
             $arranged_data[] = array(
                 "base_currency" => $base,
