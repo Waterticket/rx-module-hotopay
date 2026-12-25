@@ -9,6 +9,9 @@
  */
 class HotopayAdminController extends Hotopay
 {
+	/** 상품 이미지가 없을 때 사용하는 기본 이미지 */
+	private const NO_IMAGE_SRC = './modules/hotopay/skins/default/img/no_image.jpg';
+
 	/**
 	 * 관리자 설정 저장 액션 예제
 	 */
@@ -132,7 +135,7 @@ class HotopayAdminController extends Hotopay
 			$vars = Context::getRequestVars();
 		}
 
-		$product_srl = $vars->product_srl ?: getNextSequence();
+		$product_srl = ($vars->product_srl ?? 0) ?: getNextSequence();
 
 		$args = new BaseObject();
 		$args->member_srl = ($manual_insert && isset($vars->member_srl)) ? $vars->member_srl : $logged_info->member_srl;
@@ -143,13 +146,13 @@ class HotopayAdminController extends Hotopay
 		$args->product_original_price = $vars->product_original_price;
 		$args->product_pic_src = '';
 		$args->product_pic_srl = 0;
-		$args->document_srl = $vars->document_srl ?: 0;
-		$args->tax_rate = $vars->tax_rate ?: 0;
-		$args->is_adult = ($vars->is_adult == 'Y') ? 'Y' : 'N';
-		$args->is_billing = ($vars->is_billing == 'Y') ? 'Y' : 'N';
-		$args->allow_use_point = ($vars->allow_use_point == 'Y') ? 'Y' : 'N';
-		$args->market_srl = $vars->market_srl ?: 0;
-		$auto_calc_price = $vars->auto_calc_price ?: 'N';
+		$args->document_srl = ($vars->document_srl ?? 0) ?: 0;
+		$args->tax_rate = ($vars->tax_rate ?? 0) ?: 0;
+		$args->is_adult = (($vars->is_adult ?? 'N') == 'Y') ? 'Y' : 'N';
+		$args->is_billing = (($vars->is_billing ?? 'N') == 'Y') ? 'Y' : 'N';
+		$args->allow_use_point = (($vars->allow_use_point ?? 'N') == 'Y') ? 'Y' : 'N';
+		$args->market_srl = ($vars->market_srl ?? 0) ?: 0;
+		$auto_calc_price = ($vars->auto_calc_price ?? 'N') ?: 'N';
 
 		if (empty($args->product_sale_price) || empty($args->product_original_price))
 		{
@@ -177,37 +180,27 @@ class HotopayAdminController extends Hotopay
 			return $this->createObject(-1, "최소 판매가는 {$config->min_product_price}원 입니다.");
 		}
 
-        $allow_mime_type = array('image/jpeg', 'image/png', 'image/gif');
-		$upfile = $vars->product_pic;
-		if(!empty($upfile)){
-            if(!in_array($upfile['type'], $allow_mime_type)){
-                return $this->createObject(-1, "file ext error");
-            }
-
-			$module_info = Context::get("module_info");
-			$module_srl = $module_info->module_srl;
-
-			$oFileController = FileController::getInstance();
-			$output = $oFileController->insertFile($upfile, $module_srl, $product_srl, 0, true);
+		if (!empty($vars->product_pic))
+		{
+			$output = $this->_insertProductImage($vars->product_pic, (int)$product_srl);
+			if (!$output->toBool())
+			{
+				return $output;
+			}
 			$args->product_pic_src = $output->get('uploaded_filename');
 			$args->product_pic_srl = $output->get('file_srl');
-            
-            $oFileController->setFilesValid($product_srl);
-        }else{
-			$product_pic_org_srl = $vars->product_pic_org_srl;
-			$product_pic_org_src = $vars->product_pic_org_src;
-
-			if(empty($product_pic_org_srl) || empty($product_pic_org_src)) // 물품 수정이 아니라면 + 이미지를 업로드 하지 않았다면
-			{
-				$args->product_pic_src = './modules/hotopay/skins/default/img/no_image.jpg'; // No Image
-            	$args->product_pic_srl = 0;
-			}
-			else
-			{
-				$args->product_pic_src = $product_pic_org_src;
-				$args->product_pic_srl = $product_pic_org_srl;
-			}
-        }
+		}
+		// 다른 파일을 상품 이미지로 연결할 수 없도록, 기존 이미지는 관리자만 지정할 수 있음
+		else if ($this->user->is_admin === 'Y' && !empty($vars->product_pic_org_srl) && !empty($vars->product_pic_org_src))
+		{
+			$args->product_pic_src = $vars->product_pic_org_src;
+			$args->product_pic_srl = $vars->product_pic_org_srl;
+		}
+		else
+		{
+			$args->product_pic_src = self::NO_IMAGE_SRC;
+			$args->product_pic_srl = 0;
+		}
 
 		// \n을 <br>로 변환하는 함수
 		// $contents = nl2br($vars->product_option);
@@ -216,7 +209,16 @@ class HotopayAdminController extends Hotopay
 		$args->extra_vars = serialize($vars->extra_vars ?? new stdClass());
 		$args->regdate = time();
 
-		executeQuery("hotopay.insertProduct", $args);
+		// 이미 존재하는 상품 번호라면 다른 상품에 옵션이 추가되지 않도록 중단
+		$output = executeQuery("hotopay.insertProduct", $args);
+		if (!$output->toBool())
+		{
+			if (!empty($vars->product_pic))
+			{
+				FileController::getInstance()->deleteFile($args->product_pic_srl);
+			}
+			return $output;
+		}
 
 		foreach ($vars->sale_option as $item)
 		{
@@ -253,6 +255,41 @@ class HotopayAdminController extends Hotopay
 		return $args;
 	}
 
+	/**
+	 * 업로드한 상품 이미지를 검증하고 저장합니다.
+	 *
+	 * @param mixed $upfile 업로드한 파일 정보입니다.
+	 * @param int $product_srl 이미지를 연결할 상품 번호입니다.
+	 * @return BaseObject uploaded_filename과 file_srl이 들어있습니다.
+	 */
+	private function _insertProductImage($upfile, int $product_srl)
+	{
+		// 요청 변수로 위조한 파일 정보와, 확장자나 Content-Type만 이미지인 파일을 차단
+		if (!is_array($upfile) || !is_string($upfile['tmp_name'] ?? null) || !is_uploaded_file($upfile['tmp_name'])
+			|| !in_array((new finfo(FILEINFO_MIME_TYPE))->file($upfile['tmp_name']), array('image/jpeg', 'image/png', 'image/gif'), true)
+			|| !getimagesize($upfile['tmp_name']))
+		{
+			return $this->createObject(-1, "file ext error");
+		}
+
+		$manual_insert_file = ($this->user->is_admin === 'Y');
+		$oFileController = FileController::getInstance();
+		try
+		{
+			$output = $oFileController->insertFile($upfile, Context::get('module_info')->module_srl ?? 0, $product_srl, 0, $manual_insert_file);
+		}
+		catch (\Rhymix\Framework\Exception $e)
+		{
+			return $this->createObject(-1, $e->getMessage());
+		}
+
+		if ($output->toBool())
+		{
+			$oFileController->setFilesValid($product_srl);
+		}
+		return $output;
+	}
+
 	public function procHotopayAdminPurchaseStatusChange()
 	{
 		$vars = Context::getRequestVars();
@@ -269,26 +306,33 @@ class HotopayAdminController extends Hotopay
 		}
 
 		$purchase_data = $oHotopayModel->getPurchase($purchase_srl);
+		if (empty($purchase_data->purchase_srl))
+		{
+			return $this->createObject(-1, 'msg_not_exist_data');
+		}
 
+		$output = $this->createObject();
 		if(strcmp($status, "DONE") === 0)
 		{
-			$oHotopayController->_ActivePurchase($purchase_srl, $purchase_data->member_srl);
+			$output = $oHotopayController->_ActivePurchase($purchase_srl, $purchase_data->member_srl);
 		}
 		else if(strcmp($status, "CANCEL") === 0)
 		{
-			$cancel_reason = $vars->cancel_reason;
+			$cancel_reason = $vars->cancel_reason ?? '';
 			$cancel_amount = $vars->cancel_amount ?? -1;
 			$bank_info = array(
-                "bank" => $vars->bank,
-                "accountNumber" => $vars->accountNumber,
-                "holderName" => $vars->holderName,
+                "bank" => $vars->bank ?? '',
+                "accountNumber" => $vars->accountNumber ?? '',
+                "holderName" => $vars->holderName ?? '',
             );
 
 			$output = $oHotopayController->_CancelPurchase($purchase_srl, $cancel_reason, $cancel_amount, $bank_info);
 		}
 
-		if($output->error != 0)
-            return $this->createObject(-1, $output->message);
+		if (!$output->toBool())
+		{
+			return $this->createObject(-1, $output->getMessage());
+		}
 
 		$this->setMessage('success_registed');
 		$this->setRedirectUrl(Context::get('success_return_url') ?? getNotEncodedUrl("","module","admin","act","dispHotopayAdminPurchaseList"));
@@ -354,12 +398,26 @@ class HotopayAdminController extends Hotopay
 		}
 
 		$oProduct = HotopayModel::getProduct(intval($vars->product_srl));
-		if (!$oProduct->product_srl)
+		if (empty($oProduct->product_srl))
 		{
 			return $this->createObject(-1, "msg_not_exist_data");
 		}
+		if ($this->user->is_admin !== 'Y' && (!$this->user->member_srl || $oProduct->member_srl != $this->user->member_srl))
+		{
+			return $this->createObject(-1, "msg_not_permitted");
+		}
 
-		$product_srl = $vars->product_srl;
+		$product_srl = $oProduct->product_srl;
+		$options = HotopayModel::getProductOptions($product_srl);
+		foreach ($vars->sale_option as $item)
+		{
+			// 다른 상품의 옵션을 수정할 수 없도록 차단
+			$item = (object) $item;
+			if (!empty($item->option_srl) && !isset($options[$item->option_srl]))
+			{
+				return $this->createObject(-1, "msg_invalid_request");
+			}
+		}
 
 		$args = new stdClass();
 		$args->product_srl = $product_srl;
@@ -367,15 +425,15 @@ class HotopayAdminController extends Hotopay
 		$args->product_des = $vars->product_des;
 		$args->product_sale_price = $vars->product_sale_price;
 		$args->product_original_price = $vars->product_original_price;
-		$args->product_pic_src = $vars->product_pic_org_src;
-		$args->product_pic_srl = $vars->product_pic_org_srl;
-		$args->document_srl = $vars->document_srl ?: 0;
-		$args->tax_rate = $vars->tax_rate ?: 0;
-		$args->is_adult = ($vars->is_adult == 'Y') ? 'Y' : 'N';
-		$args->is_billing = ($vars->is_billing == 'Y') ? 'Y' : 'N';
-		$args->allow_use_point = ($vars->allow_use_point == 'Y') ? 'Y' : 'N';
+		$args->product_pic_src = $oProduct->product_pic_src;
+		$args->product_pic_srl = $oProduct->product_pic_srl;
+		$args->document_srl = ($vars->document_srl ?? 0) ?: 0;
+		$args->tax_rate = ($vars->tax_rate ?? 0) ?: 0;
+		$args->is_adult = (($vars->is_adult ?? 'N') == 'Y') ? 'Y' : 'N';
+		$args->is_billing = (($vars->is_billing ?? 'N') == 'Y') ? 'Y' : 'N';
+		$args->allow_use_point = (($vars->allow_use_point ?? 'N') == 'Y') ? 'Y' : 'N';
 		$args->extra_vars = serialize($vars->extra_vars ?? new stdClass());
-		$auto_calc_price = $vars->auto_calc_price ?: 'N';
+		$auto_calc_price = ($vars->auto_calc_price ?? 'N') ?: 'N';
 
 		if ($auto_calc_price == 'Y')
 		{
@@ -396,55 +454,50 @@ class HotopayAdminController extends Hotopay
 			return $this->createObject(-1, "최소 판매가는 {$config->min_product_price}원 입니다.");
 		}
 
-        $allow_mime_type = array('image/jpeg', 'image/png', 'image/gif');
-		$upfile = $vars->product_pic;
-		if(!empty($upfile)){
-            if(!in_array($upfile['type'], $allow_mime_type)){
-                return $this->createObject(-1, "file ext error");
-            }
-
-			$module_info = Context::get("module_info");
-			$module_srl = $module_info->module_srl;
-
-			$oFileController = FileController::getInstance();
-			$output = $oFileController->insertFile($upfile, $module_srl, $product_srl, 0, true);
+		if (!empty($vars->product_pic))
+		{
+			$output = $this->_insertProductImage($vars->product_pic, (int)$product_srl);
+			if (!$output->toBool())
+			{
+				return $output;
+			}
 			$args->product_pic_src = $output->get('uploaded_filename');
 			$args->product_pic_srl = $output->get('file_srl');
-            
-            $oFileController->setFilesValid($product_srl);
-			if($vars->product_pic_org_srl != 0 || !empty($vars->remove_img)) $oFileController->deleteFile($vars->product_pic_org_srl);
-        }else{
-			$product_pic_org_srl = $vars->product_pic_org_srl;
-			$product_pic_org_src = $vars->product_pic_org_src;
-
-			if(empty($product_pic_org_srl) || empty($product_pic_org_src) || !empty($vars->remove_img)) // 물품 수정이 아니라면 or 이미지를 업로드 하지 않았다면 or 이미지 제거에 체크했다면
-			{
-				$args->product_pic_src = './modules/hotopay/skins/default/img/no_image.jpg'; // No Image
-            	$args->product_pic_srl = 0;
-			}
-        }
+		}
+		else if (!empty($vars->remove_img) || empty($oProduct->product_pic_src))
+		{
+			$args->product_pic_src = self::NO_IMAGE_SRC;
+			$args->product_pic_srl = 0;
+		}
 
 		// \n을 <br>로 변환하는 함수
 		// $contents = nl2br($vars->product_option);
 		$args->product_option = ''; // 사용 안함
-		$args->product_buyer_group = $vars->product_buyer_group ?: 0;
+		$args->product_buyer_group = ($vars->product_buyer_group ?? 0) ?: 0;
 		$args->regdate = time();
 
 		$output = executeQuery("hotopay.updateProduct", $args);
 		if(!$output->toBool()) return $output;
 
-		$cache_key = 'hotopay:product:' . $vars->product_srl;
+		$cache_key = 'hotopay:product:' . $product_srl;
         Rhymix\Framework\Cache::delete($cache_key);
 
-		$oHotopayModel = getModel('hotopay');
-		$options = $oHotopayModel->getProductOptions($vars->product_srl);
+		// 이미지가 바뀌었다면 이 상품에 첨부된 기존 이미지만 삭제
+		if ($oProduct->product_pic_srl > 0 && $args->product_pic_srl != $oProduct->product_pic_srl)
+		{
+			$old_file = FileModel::getFile($oProduct->product_pic_srl);
+			if ($old_file && $old_file->upload_target_srl == $product_srl)
+			{
+				FileController::getInstance()->deleteFile($old_file->file_srl);
+			}
+		}
 
 		foreach ($vars->sale_option as $item)
 		{
 			$item = (object) $item;
 			$obj = new stdClass();
-			$obj->option_srl = ($item->option_srl != 0) ? $item->option_srl : getNextSequence();
-			$obj->product_srl = $vars->product_srl;
+			$obj->option_srl = !empty($item->option_srl) ? $item->option_srl : getNextSequence();
+			$obj->product_srl = $product_srl;
 			$obj->title = $item->title;
 			$obj->description = $item->description ?? "";
 			$obj->price = $item->price;
@@ -456,7 +509,7 @@ class HotopayAdminController extends Hotopay
 			$obj->extra_vars = $item->extra_vars ? serialize((object) $item->extra_vars) : serialize(new stdClass());
 			$obj->regdate = time();
 
-			if($item->option_srl == 0)
+			if(empty($item->option_srl))
 			{
 				$item_output = executeQuery("hotopay.insertProductOption", $obj);
 			}
@@ -492,7 +545,7 @@ class HotopayAdminController extends Hotopay
 			}
 		}
 
-		$cache_key = 'hotopay:product:' . $vars->product_srl;
+		$cache_key = 'hotopay:product:' . $product_srl;
         Rhymix\Framework\Cache::delete($cache_key);
 		
 		// 설정 화면으로 리다이렉트
@@ -515,7 +568,11 @@ class HotopayAdminController extends Hotopay
 
 		$args = new stdClass();
 		$args->product_srl = $vars->product_srl;
-		executeQuery('hotopay.deleteProduct', $args);
+		$output = executeQuery('hotopay.deleteProduct', $args);
+		if (!$output->toBool())
+		{
+			return $output;
+		}
 
 		$cache_key = 'hotopay:product:' . $vars->product_srl;
         Rhymix\Framework\Cache::delete($cache_key);

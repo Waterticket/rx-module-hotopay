@@ -38,7 +38,6 @@ class HotopayModel extends Hotopay
         $args = new stdClass();
         $args->product_srl = $product_srls;
         $output = executeQueryArray('hotopay.getProducts', $args);
-        self::updateExpiredPurchaseStatus();
 
         if(!$output->toBool() || empty($output->data))
         {
@@ -185,6 +184,14 @@ class HotopayModel extends Hotopay
         {
             case 'PENDING':
                 return "결제 대기중";
+                break;
+
+            case 'REFUNDING':
+                return "환불 처리중";
+                break;
+
+            case 'FAILED_INITIAL':
+                return "초기 결제 실패";
                 break;
 
             case 'WAITING_FOR_DEPOSIT':
@@ -337,12 +344,17 @@ class HotopayModel extends Hotopay
     public static function changeCurrency(string $original_currency, string $change_currency, $amount, int $round = 2)
     {
         if ($round > 5) $round = 5;
+        $is_valid_rate = fn($rate) => is_numeric($rate) && is_finite((float)$rate) && $rate > 0;
 
         $original_to_change_query = executeQuery('hotopay.getCurrency', ['base_currency' => $original_currency, 'target_currency' => $change_currency]);
         if (!empty($original_to_change_query->data->base_currency))
         {
             $base = $original_to_change_query->data->base_value;
             $target = $original_to_change_query->data->target_value;
+            if (!$is_valid_rate($base) || !$is_valid_rate($target))
+            {
+                return false;
+            }
 
             return round(($amount / $base) * $target, $round);
         }
@@ -354,11 +366,14 @@ class HotopayModel extends Hotopay
         {
             $usd_base_in_original = $usd_to_original->data->base_value;
             $target_base_in_original = $usd_to_original->data->target_value;
-
-            $original_amount_in_usd = ($amount / $target_base_in_original) * $usd_base_in_original;
-
             $base = $usd_to_change->data->base_value;
             $target = $usd_to_change->data->target_value;
+            if (count(array_filter([$usd_base_in_original, $target_base_in_original, $base, $target], $is_valid_rate)) !== 4)
+            {
+                return false;
+            }
+
+            $original_amount_in_usd = ($amount / $target_base_in_original) * $usd_base_in_original;
 
             return round(($original_amount_in_usd / $base) * $target, $round);
         }
@@ -412,39 +427,31 @@ class HotopayModel extends Hotopay
 
     public static function minusOptionStock(int $option_srl, int $quantity = 1)
     {
-        $option = self::getOption($option_srl);
+        $stmt = DB::getInstance()->query(
+            'UPDATE hotopay_product_option SET stock = stock - ? WHERE option_srl = ? AND stock >= ?',
+            [abs($quantity), $option_srl, abs($quantity)]
+        );
 
-        $args = new stdClass();
-        $args->option_srl = $option_srl;
-        $args->stock = $option->stock - abs($quantity);
-        $output = executeQuery('hotopay.updateOptionStock', $args);
-        
-        return $output;
+        return $stmt->rowCount() === 1 ? new BaseObject() : new BaseObject(-1, '재고가 부족한 항목이 있습니다.');
     }
 
     public static function plusOptionStock(int $option_srl, int $quantity = 1)
     {
-        $option = self::getOption($option_srl);
+        DB::getInstance()->query('UPDATE hotopay_product_option SET stock = stock + ? WHERE option_srl = ?', [abs($quantity), $option_srl]);
 
-        $args = new stdClass();
-        $args->option_srl = $option_srl;
-        $args->stock = $option->stock + abs($quantity);
-        $output = executeQuery('hotopay.updateOptionStock', $args);
-
-        return $output;
+        return new BaseObject();
     }
 
     public static function rollbackOptionStock(int $purchase_srl)
     {
-        $items = self::getPurchaseItems($purchase_srl);
-		foreach ($items as $item)
-		{
-			$option_srl = $item->option_srl;
-			if($option_srl != 0)
-			{
-				self::plusOptionStock($option_srl, 1);
-			}
-		}
+        // 재고가 무제한인 옵션은 주문할 때 재고를 차감하지 않으므로 되돌리지 않는다.
+        foreach (self::getPurchaseItems($purchase_srl) as $item)
+        {
+            DB::getInstance()->query(
+                "UPDATE hotopay_product_option SET stock = stock + ? WHERE option_srl = ? AND COALESCE(infinity_stock, 'N') <> 'Y'",
+                [(int)$item->quantity, $item->option_srl]
+            );
+        }
     }
 
     public static function setOptionStock(int $option_srl, int $quantity = 1)
@@ -468,7 +475,7 @@ class HotopayModel extends Hotopay
             throw new \Rhymix\Framework\Exceptions\DBError($output->getMessage());
         }
 
-        return self::getProduct($output->data->product_srl ?: 0);
+        return self::getProduct((int)($output->data->product_srl ?? 0));
     }
 
     public static function getProductsByDocumentSrls($document_srls)
@@ -612,46 +619,84 @@ class HotopayModel extends Hotopay
         return $item_count;
     }
 
+    /**
+     * 입금 대기 주문의 입금 기한을 반환한다.
+     *
+     * PG가 알려준 기한이 없으면(무통장 입금 등) 결제 완료 화면에서 안내하는 72시간과 결제 만료 시간 중 긴 쪽을 사용한다.
+     */
+    private static function _getDepositDeadline(object $purchase, int $expire_seconds): int
+    {
+        $pay_data = json_decode($purchase->pay_data ?? '');
+
+        // 토스페이먼츠
+        $due_date = $pay_data->virtualAccount->dueDate ?? null;
+        $deadline = is_string($due_date) ? strtotime($due_date) : false;
+        if ($deadline !== false)
+        {
+            return $deadline;
+        }
+
+        // 아임포트
+        $vbank_date = $pay_data->vbank_date ?? null;
+        if (is_numeric($vbank_date) && $vbank_date > 0)
+        {
+            return (int)$vbank_date;
+        }
+
+        return $purchase->regdate + max($expire_seconds, 72 * 3600);
+    }
+
     public static function updateExpiredPurchaseStatus(): object
     {
-        $oHotopayController = HotopayController::getInstance();
-        $config = $oHotopayController->getConfig();
-        $purchase_expire_seconds = $config->purchase_expire_seconds ?? 86400;
-
-        $args = new \stdClass();
-        $args->pay_status = array('WAITING_FOR_DEPOSIT', 'PENDING');
-        $args->regdate = time() - $purchase_expire_seconds;
-        $output = executeQueryArray('hotopay.getExpiredPurchase', $args);
-        if(!$output->toBool())
+        // 만료 트리거에서 이 메소드를 다시 호출하더라도 중복으로 실행하지 않는다.
+        static $is_running = false;
+        if ($is_running)
         {
-            throw new \Rhymix\Framework\Exceptions\DBError(sprintf("DB Error: %s in %s line %s", $output->getMessage(), __FILE__, __LINE__));
+            return new BaseObject();
         }
 
-        foreach ($output->data as $purchase_data)
+        // 입금 대기 주문은 입금 기한이 주문마다 다르므로 모두 조회한 뒤 기한을 확인한다.
+        $now = time();
+        $expire_seconds = (int)(self::getInstance()->getConfig()->purchase_expire_seconds ?? 86400);
+        $expired_purchases = array();
+        foreach (array('PENDING' => $now - $expire_seconds, 'WAITING_FOR_DEPOSIT' => $now) as $pay_status => $regdate)
         {
-            $purchase_srl = $purchase_data->purchase_srl;
-
-            $args = new stdClass();
-            $args->purchase_srl = $purchase_srl;
-            $args->pay_status = 'EXPIRED';
-            executeQuery('hotopay.updatePurchaseStatus', $args);
-
-            HotopayModel::rollbackOptionStock($purchase_srl);
-            $oHotopayController->refundUsedPoint($purchase_srl);
-
-            $trigger_obj = new stdClass();
-            $trigger_obj->purchase_srl = $purchase_srl;
-            $trigger_obj->pay_status = 'EXPIRED';
-            $trigger_obj->pay_data = new stdClass();
-            $trigger_obj->pay_pg = 'PG';
-            $trigger_obj->amount = $purchase_data->product_purchase_price;
-            ModuleHandler::triggerCall('hotopay.updatePurchaseStatus', 'after', $trigger_obj);
+            $output = executeQueryArray('hotopay.getExpiredPurchase', array('pay_status' => array($pay_status), 'regdate' => $regdate));
+            if(!$output->toBool())
+            {
+                throw new \Rhymix\Framework\Exceptions\DBError(sprintf("DB Error: %s in %s line %s", $output->getMessage(), __FILE__, __LINE__));
+            }
+            foreach ($output->data as $purchase_data)
+            {
+                if ($pay_status === 'PENDING' || self::_getDepositDeadline($purchase_data, $expire_seconds) < $now)
+                {
+                    $expired_purchases[] = $purchase_data;
+                }
+            }
         }
 
-        if (!empty($output->data)) {
+        $is_running = true;
+        try
+        {
+            $state_service = new \Rhymix\Modules\Hotopay\Services\PurchaseStateService();
             $trigger_obj = new stdClass();
-            $trigger_obj->update_count = count($output->data);
-            ModuleHandler::triggerCall('hotopay.updateExpiredPurchaseStatus', 'after', $trigger_obj);
+            $trigger_obj->update_count = 0;
+            foreach ($expired_purchases as $purchase_data)
+            {
+                if ($state_service->expirePurchase((int)$purchase_data->purchase_srl, $purchase_data->pay_status)->get('changed'))
+                {
+                    $trigger_obj->update_count++;
+                }
+            }
+
+            if ($trigger_obj->update_count > 0)
+            {
+                ModuleHandler::triggerCall('hotopay.updateExpiredPurchaseStatus', 'after', $trigger_obj);
+            }
+        }
+        finally
+        {
+            $is_running = false;
         }
 
         return new BaseObject();
@@ -1190,18 +1235,27 @@ class HotopayModel extends Hotopay
         $origin = self::getPurchaseExtraInfo($purchase_srl);
 
         $oDB = DB::getInstance();
+        $level_before = $oDB->getTransactionLevel();
         $oDB->begin();
 
-        foreach ($origin as $info)
+        try
         {
-            unset($info->info_srl);
-            $info->info_srl = getNextSequence();
-            $info->purchase_srl = $target_srl;
-            $info->regdate = date('Y-m-d H:i:s');
-            self::insertPurchaseExtraInfo($info);
-        }
+            foreach ($origin as $info)
+            {
+                unset($info->info_srl);
+                $info->info_srl = getNextSequence();
+                $info->purchase_srl = $target_srl;
+                $info->regdate = date('Y-m-d H:i:s');
+                self::insertPurchaseExtraInfo($info);
+            }
 
-        $oDB->commit();
+            $oDB->commit();
+        }
+        catch (\Throwable $e)
+        {
+            \Rhymix\Modules\Hotopay\Services\PurchaseStateService::rollbackToLevel($level_before);
+            throw $e;
+        }
 
         return new BaseObject();
     }

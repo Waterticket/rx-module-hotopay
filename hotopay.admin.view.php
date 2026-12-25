@@ -184,7 +184,7 @@ class HotopayAdminView extends Hotopay
 			{
 				case 'purchase_srl':
 				case 'member_srl':
-					$args->{$search_target} = preg_replace('/[^0-9]/', '', $search_keyword);
+					$args->{$search_target} = preg_replace('/[^0-9]/', '', $search_keyword) ?: -1; // 빈 조건은 무시되어 전체 목록이 조회되므로 존재하지 않는 번호를 사용
 					break;
 
 				case 'user_id':
@@ -196,7 +196,7 @@ class HotopayAdminView extends Hotopay
 					$search_arg->{$search_target} = $search_keyword;
 					$search_result = executeQueryArray('hotopay.getMemberSrlBySearch', $search_arg);
 					$member_srls = array_map(function($v) { return $v->member_srl; }, $search_result->data);
-					$args->member_srl = $member_srls;
+					$args->member_srl = $member_srls ?: [-1];
 					break;
 			}
 		}

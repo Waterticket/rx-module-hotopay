@@ -50,7 +50,9 @@ class Iamport extends Hotopay {
         curl_setopt($ch, CURLOPT_POST, 1);
         curl_setopt($ch, CURLOPT_POSTFIELDS, $post_data);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 
         $headers = array();
         // $headers[] = 'Accept: application/json';
@@ -68,10 +70,15 @@ class Iamport extends Hotopay {
         {
             debugPrint('Error: Http_code: '.$http_code);
         }
-        curl_close($ch);
 
-        $result_data = json_decode($result);
-        debugPrint($result_data);
+        $result_data = is_string($result) ? json_decode($result) : null;
+        if ($http_code != 200 || empty($result_data->response->access_token) || empty($result_data->response->expired_at))
+        {
+            // 실패한 응답은 캐시하지 않는다.
+            self::$AccessToken = '';
+            self::$AccessToken_Expires = 0;
+            return;
+        }
 
         self::$AccessToken = $result_data->response->access_token;
         self::$AccessToken_Expires = $result_data->response->expired_at - 300; // 5분정도 만료를 앞당김
@@ -83,12 +90,26 @@ class Iamport extends Hotopay {
     // 결제내역 단건조회 API
     public function getPaymentByImpUid($imp_uid)
     {
+        if (!is_string($imp_uid) || !preg_match('/^[A-Za-z0-9_\-]{1,64}$/D', $imp_uid))
+        {
+            return null;
+        }
+
         $accessToken = $this->getAccessToken();
+        if (!$accessToken)
+        {
+            return null;
+        }
+
         $ch = curl_init();
 
-        curl_setopt($ch, CURLOPT_URL, self::$IAMPORT_URL.'/payments/'.$imp_uid);
+        curl_setopt($ch, CURLOPT_URL, self::$IAMPORT_URL.'/payments/'.rawurlencode($imp_uid));
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'GET');
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 
         $headers = array();
         $headers[] = 'Content-Type: application/json';
@@ -105,9 +126,8 @@ class Iamport extends Hotopay {
         {
             debugPrint('Error: Http_code: '.$http_code);
         }
-        curl_close($ch);
 
-        $json_data = json_decode($result);
-        return $json_data->response;
+        $json_data = is_string($result) ? json_decode($result) : null;
+        return ($http_code == 200) ? ($json_data->response ?? null) : null;
     }
 }

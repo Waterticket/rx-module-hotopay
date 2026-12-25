@@ -45,14 +45,16 @@ class Paypal extends Hotopay {
         curl_setopt($ch, CURLOPT_POST, 1);
         curl_setopt($ch, CURLOPT_POSTFIELDS, "grant_type=client_credentials");
         curl_setopt($ch, CURLOPT_USERPWD, $config->paypal_client_key . ':' . $config->paypal_secret_key);
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
 
         $headers = array();
         $headers[] = 'Accept: application/json';
         $headers[] = 'Accept-Language: en_US';
         $headers[] = 'Content-Type: application/x-www-form-urlencoded';
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 
         $result = curl_exec($ch);
         $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
@@ -65,10 +67,15 @@ class Paypal extends Hotopay {
         {
             debugPrint('Error: Http_code: '.$http_code);
         }
-        curl_close($ch);
 
-        $result_data = json_decode($result);
-        debugPrint($result_data);
+        $result_data = is_string($result) ? json_decode($result) : null;
+        if ($http_code != 200 || empty($result_data->access_token) || empty($result_data->expires_in))
+        {
+            // 실패한 응답은 캐시하지 않는다.
+            self::$AccessToken = '';
+            self::$AccessToken_Expires = 0;
+            return;
+        }
 
         self::$AccessToken = $result_data->access_token;
         self::$AccessToken_Expires = time() + $result_data->expires_in - 300; // 5분정도 만료를 앞당김
@@ -94,6 +101,7 @@ class Paypal extends Hotopay {
             ),
             "purchase_units" => array(
                 array(
+                    "custom_id" => $order_id,
                     "amount" => array(
                         "currency_code" => $order->purchase->currency_code,
                         "value" => $order->purchase->total,
@@ -126,33 +134,53 @@ class Paypal extends Hotopay {
         $headers[] = 'Content-Type: application/json';
         $headers[] = 'Authorization: Bearer '.$accessToken;
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 
         $result = curl_exec($ch);
         if (curl_errno($ch)) {
-            echo 'Error:' . curl_error($ch);
+            debugPrint('Error:' . curl_error($ch));
         }
-        curl_close($ch);
 
-        $result_data = json_decode($result);
-        
+        $result_data = is_string($result) ? json_decode($result) : null;
+
         $pay_object = new stdClass();
-        $pay_object->id = $result_data->id;
-        $pay_object->status = $result_data->status;
-        
-        foreach($result_data->links as $link)
+        $pay_object->id = $result_data->id ?? null;
+        $pay_object->status = $result_data->status ?? null;
+        $pay_object->links = new stdClass();
+
+        if (!empty($result_data->links) && is_array($result_data->links))
         {
-            $pay_object->links->{$link->rel} = $link;
+            foreach($result_data->links as $link)
+            {
+                $pay_object->links->{$link->rel} = $link;
+            }
         }
 
         return $pay_object;
     }
 
+    /**
+     * PayPal 주문 ID가 올바른 형식인지 확인합니다.
+     */
+    private function _isValidOrderId($id): bool
+    {
+        return is_string($id) && preg_match('/^[A-Za-z0-9\-]{1,64}$/D', $id);
+    }
+
     public function getOrderDetails($id)
     {
+        if (!$this->_isValidOrderId($id))
+        {
+            return null;
+        }
+
         $accessToken = $this->getAccessToken();
         $ch = curl_init();
 
-        curl_setopt($ch, CURLOPT_URL, self::$PAYPAL_URL.'/v2/checkout/orders/'.$id);
+        curl_setopt($ch, CURLOPT_URL, self::$PAYPAL_URL.'/v2/checkout/orders/'.rawurlencode($id));
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
         curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'GET');
 
@@ -160,22 +188,30 @@ class Paypal extends Hotopay {
         $headers[] = 'Content-Type: application/json';
         $headers[] = 'Authorization: Bearer '.$accessToken;
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 
         $result = curl_exec($ch);
         if (curl_errno($ch)) {
-            echo 'Error:' . curl_error($ch);
+            debugPrint('Error:' . curl_error($ch));
         }
-        curl_close($ch);
 
-        return json_decode($result);
+        return is_string($result) ? json_decode($result) : null;
     }
 
     public function authorizeOrder($id)
     {
+        if (!$this->_isValidOrderId($id))
+        {
+            return;
+        }
+
         $accessToken = $this->getAccessToken();
         $ch = curl_init();
 
-        curl_setopt($ch, CURLOPT_URL, self::$PAYPAL_URL.'/v2/checkout/orders/'.$id.'/authorize');
+        curl_setopt($ch, CURLOPT_URL, self::$PAYPAL_URL.'/v2/checkout/orders/'.rawurlencode($id).'/authorize');
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
         curl_setopt($ch, CURLOPT_POST, 1);
 
@@ -183,20 +219,31 @@ class Paypal extends Hotopay {
         $headers[] = 'Content-Type: application/json';
         $headers[] = 'Authorization: Bearer '.$accessToken;
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 
         $result = curl_exec($ch);
         if (curl_errno($ch)) {
-            echo 'Error:' . curl_error($ch);
+            debugPrint('Error:' . curl_error($ch));
         }
-        curl_close($ch);
     }
 
+    /**
+     * 주문을 매입합니다. 응답을 받은 경우 HTTP 상태 코드를 _http_code에 담아 반환하고, 통신에 실패하면 null을 반환합니다.
+     */
     public function captureOrder($id)
     {
+        if (!$this->_isValidOrderId($id))
+        {
+            return null;
+        }
+
         $accessToken = $this->getAccessToken();
         $ch = curl_init();
 
-        curl_setopt($ch, CURLOPT_URL, self::$PAYPAL_URL.'/v2/checkout/orders/'.$id.'/capture');
+        curl_setopt($ch, CURLOPT_URL, self::$PAYPAL_URL.'/v2/checkout/orders/'.rawurlencode($id).'/capture');
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
         curl_setopt($ch, CURLOPT_POST, 1);
 
@@ -204,14 +251,25 @@ class Paypal extends Hotopay {
         $headers[] = 'Content-Type: application/json';
         $headers[] = 'Authorization: Bearer '.$accessToken;
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 
         $result = curl_exec($ch);
         if (curl_errno($ch)) {
-            echo 'Error:' . curl_error($ch);
+            debugPrint('Error:' . curl_error($ch));
         }
-        curl_close($ch);
+        $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
-        return json_decode($result);
+        $decoded = is_string($result) ? json_decode($result) : null;
+        if (!is_object($decoded))
+        {
+            return null;
+        }
+
+        $decoded->_http_code = $http_code;
+        return $decoded;
     }
 
     public function cancelOrder($order_srl, $cancel_reason = '', $cancel_amount = 0)
@@ -222,7 +280,7 @@ class Paypal extends Hotopay {
         $pay_data = json_decode($purchase->pay_data);
         $refund_link = '';
         
-        foreach($pay_data->purchase_units[0]->payments->captures[0]->links as $link)
+        foreach($pay_data->purchase_units[0]->payments->captures[0]->links ?? array() as $link)
         {
             if($link->rel == "refund")
             {
@@ -233,6 +291,16 @@ class Paypal extends Hotopay {
 
         if($refund_link == '')
             return $this->createObject(-1, 'Paypal 환불 링크를 가져올 수 없습니다.');
+
+        // PayPal은 api-m 호스트로 요청해도 api 호스트의 링크를 반환할 수 있으므로 두 공식 호스트만 허용한다.
+        $paypal_host = parse_url(self::$PAYPAL_URL, PHP_URL_HOST);
+        $refund_url = parse_url($refund_link);
+        if (($refund_url['scheme'] ?? '') !== 'https'
+            || !in_array($refund_url['host'] ?? '', array($paypal_host, preg_replace('/^api-m\./', 'api.', $paypal_host)), true)
+            || isset($refund_url['user']) || ($refund_url['port'] ?? 443) !== 443)
+        {
+            return $this->createObject(-1, 'Paypal 환불 링크가 올바르지 않습니다.');
+        }
 
         $post_field = array(
             "invoice_number" => $order_id,
@@ -263,14 +331,17 @@ class Paypal extends Hotopay {
         $headers[] = 'Content-Type: application/json';
         $headers[] = 'Authorization: Bearer '.$accessToken;
         curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
 
         $result = curl_exec($ch);
         $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
         if (curl_errno($ch)) {
-            echo 'Error:' . curl_error($ch);
+            debugPrint('Error:' . curl_error($ch));
         }
-        curl_close($ch);
-        $response_data = json_decode($result);
+        $response_data = is_string($result) ? json_decode($result) : null;
 
         $response = new stdClass();
         $response->error = ($http_code == 201) ? 0 : -1;

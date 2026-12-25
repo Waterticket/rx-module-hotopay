@@ -18,8 +18,12 @@ class Hotoapi {
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_ENCODING => "",
             CURLOPT_MAXREDIRS => 10,
-            CURLOPT_TIMEOUT => 0,
+            CURLOPT_CONNECTTIMEOUT => 10,
+            CURLOPT_TIMEOUT => 15,
             CURLOPT_FOLLOWLOCATION => true,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
             CURLOPT_CUSTOMREQUEST => "GET"
         ));
@@ -27,17 +31,19 @@ class Hotoapi {
         $response = curl_exec($curl);
         $http_code = curl_getinfo($curl, CURLINFO_HTTP_CODE);
         if ($http_code != 200)
-            throw new \Exception("Hotoapi API Error: $response");
+            throw new \Exception("Hotoapi API Error: HTTP $http_code");
 
-        curl_close($curl);
         $result = json_decode($response);
 
-        if (!$result->success)
-            throw new \Exception("Hotoapi API Error: $response");
+        if (empty($result->success) || empty($result->base) || empty($result->rates) || !is_object($result->rates))
+            throw new \Exception("Hotoapi API Error: Invalid response");
 
         $arranged_data = array();
         $base = $result->base;
         foreach ($result->rates as $key => $value) {
+            if (!is_numeric($value) || !is_finite((float)$value) || (float)$value <= 0)
+                throw new \Exception("Hotoapi API Error: Invalid exchange rate ($key)");
+
             $arranged_data[] = array(
                 "base_currency" => $base,
                 "base_value" => 1,

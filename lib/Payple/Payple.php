@@ -37,11 +37,11 @@ class Payple extends Hotopay {
         ]);
         $body = curl_exec($ch);
         $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close($ch);
         $result = is_string($body) ? json_decode($body) : null;
         if ($status !== 200 || !is_object($result))
         {
-            throw new RuntimeException('Payple verification unavailable.');
+            // The code is 4xx only if Payple explicitly rejected the request; otherwise the result is unknown.
+            throw new RuntimeException('Payple verification unavailable.', is_object($result) ? $status : 0);
         }
         return $result;
     }
@@ -169,7 +169,6 @@ class Payple extends Hotopay {
         curl_setopt($ch, CURLOPT_POST, true);
         $response_json = curl_exec($ch);
         $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close ($ch);
 
         $output = json_decode($response_json);
 
@@ -225,7 +224,9 @@ class Payple extends Hotopay {
         }
         catch (\Throwable $e)
         {
-            return new BaseObject(-1, 'Payple request failed.');
+            $error = new BaseObject(-1, 'Payple request failed.');
+            $error->add('is_unknown', $e->getCode() < 400 || $e->getCode() >= 500);
+            return $error;
         }
 
         if (($output->PCD_PAY_RST ?? '') != "success" || !in_array($output->PCD_PAY_CODE ?? '', ['0000', 'PCOF0000'], true))
@@ -233,25 +234,26 @@ class Payple extends Hotopay {
             return new BaseObject(-1, $output->PCD_PAY_MSG ?? 'Payple request failed.');
         }
 
+        // The payment is already captured at this point, so a mismatch needs a manual review.
+        $mismatch = null;
         if (($output->PCD_PAY_OID ?? '') !== 'HT'.str_pad($purchase->purchase_srl, 4, '0', STR_PAD_LEFT)
             || (string) ($output->PCD_PAYER_NO ?? '') !== (string) $purchase->member_srl
             || ($output->PCD_PAY_TYPE ?? '') !== substr($purchase->pay_method, 6)
             || ($output->PCD_PAYER_ID ?? '') !== $PCD_PAYER_ID)
         {
-            return new BaseObject(-1, '결제 주문 또는 결제수단이 일치하지 않습니다.');
+            $mismatch = '결제 주문 또는 결제수단이 일치하지 않습니다.';
         }
-
-        if (!self::sameAmount($output->PCD_PAY_TOTAL ?? null, $vars->PCD_PAY_TOTAL))
+        else if (!self::sameAmount($output->PCD_PAY_TOTAL ?? null, $vars->PCD_PAY_TOTAL))
         {
-            return new BaseObject(-1, '결제금액이 일치하지 않습니다. ERR1');
+            $mismatch = '결제금액이 일치하지 않습니다. ERR1';
         }
-
-        if (!self::sameAmount($output->PCD_PAY_TOTAL ?? null, $purchase->product_purchase_price))
+        else if (!self::sameAmount($output->PCD_PAY_TOTAL ?? null, $purchase->product_purchase_price))
         {
-            return new BaseObject(-1, '결제금액이 일치하지 않습니다. ERR2');
+            $mismatch = '결제금액이 일치하지 않습니다. ERR2';
         }
 
-        $output_obj = new BaseObject();
+        $output_obj = $mismatch === null ? new BaseObject() : new BaseObject(-1, $mismatch);
+        $output_obj->add('is_captured', $mismatch !== null);
         $output_obj->data = $output;
         return $output_obj;
     }
@@ -323,7 +325,6 @@ class Payple extends Hotopay {
         curl_setopt($ch, CURLOPT_POST, true);
         $response_json = curl_exec($ch);
         $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close ($ch);
 
         $output = json_decode($response_json);
         $is_success = $http_code == 200 && is_object($output) && ($output->PCD_PAY_RST ?? '') == "success" && in_array($output->PCD_PAY_CODE ?? '', ['PAYC0000'], true);
@@ -394,7 +395,6 @@ class Payple extends Hotopay {
         curl_setopt($ch, CURLOPT_POST, true);
         $response_json = curl_exec($ch);
         $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        curl_close ($ch);
 
         $output = json_decode($response_json);
         $is_success = $http_code == 200 && is_object($output) && ($output->PCD_PAY_RST ?? '') == "success" && in_array($output->PCD_PAY_CODE ?? '', ['SPCD0000', 'SPAY0000'], true);

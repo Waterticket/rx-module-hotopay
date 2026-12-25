@@ -180,135 +180,201 @@ class HotopayCronJob extends Hotopay {
 
     private function renewSubscriptions()
     {
-        $stmt = $this->oDB->query(
-            "SELECT subscription.*, billing_key.pg AS pg, billing_key.key AS billing_key, billing_key.payment_type AS payment_type,
-                    product.product_name AS product_name, product.product_status AS product_status, product.product_buyer_group AS buyer_group,
-                    option.title AS option_name, option.stock AS option_stock, option.billing_infinity_stock AS option_billing_infinity_stock, option.price * subscription.quantity AS original_price,
-                    member.nick_name AS nick_name, member.email_address AS email_address, member.phone_number AS phone_number
-             FROM hotopay_subscription AS subscription
-             LEFT JOIN hotopay_billing_key AS billing_key ON subscription.billing_key_idx = billing_key.key_idx
-             LEFT JOIN hotopay_product AS product ON subscription.product_srl = product.product_srl
-             LEFT JOIN hotopay_product_option AS option ON subscription.option_srl = option.option_srl
-             LEFT JOIN member AS member ON subscription.member_srl = member.member_srl
-             WHERE subscription.esti_billing_date <= CURRENT_TIMESTAMP AND subscription.status = 'ACTIVE'"
-        );
-        $subscriptions = $stmt->fetchAll();
-        
-        if (!empty($subscriptions))
+        // 같은 DB 서버를 사용하는 다른 사이트의 크론과 겹치지 않도록 사이트마다 다른 잠금 이름을 사용
+        $lock_name = 'hotopay_cron_renew_' . md5(RX_BASEDIR . config('db.master.database') . config('db.master.prefix'));
+        if (!$this->getLock($lock_name))
         {
+            return $this->printLog("Skip: Another cron job is renewing subscriptions");
+        }
+
+        try
+        {
+            $stmt = $this->oDB->query("SELECT subscription_srl FROM hotopay_subscription WHERE esti_billing_date <= CURRENT_TIMESTAMP AND status = 'ACTIVE'");
+            $subscription_srls = array_column($stmt->fetchAll(), 'subscription_srl');
+            if (empty($subscription_srls))
+            {
+                return $this->printLog("Skip: No subscriptions to renew");
+            }
+
             $validator = new HotopayLicenseValidator();
-            $isLicenseValid = $validator->validate($this->config->hotopay_license_key);
-            if (!$isLicenseValid)
+            if (!$validator->validate($this->config->hotopay_license_key))
             {
                 return $this->printLog("Error: Skip renewing subscriptions due to the Hotopay license key");
             }
+
+            foreach ($subscription_srls as $subscription_srl)
+            {
+                $this->renewSubscriptionWithLock((int)$subscription_srl);
+            }
         }
-        else
+        finally
         {
-            return $this->printLog("Skip: No subscriptions to renew");
+            $this->releaseLock($lock_name);
         }
-            
-        foreach ($subscriptions as $subscription)
+    }
+
+    private function getLock(string $lock_name): bool
+    {
+        $stmt = $this->oDB->query('SELECT GET_LOCK(?, 0)', [$lock_name]);
+        $is_locked = (int)$stmt->fetchColumn() === 1;
+        $stmt->closeCursor();
+        return $is_locked;
+    }
+
+    private function releaseLock(string $lock_name): void
+    {
+        $this->oDB->query('SELECT RELEASE_LOCK(?)', [$lock_name])->closeCursor();
+    }
+
+    private function renewSubscriptionWithLock(int $subscription_srl): void
+    {
+        $lock_name = \Rhymix\Modules\Hotopay\Services\PurchaseStateService::buildLockName('subscription', $subscription_srl);
+        if (!$this->getLock($lock_name))
         {
-            $subscription->item_name = sprintf("%s (%s)", $subscription->product_name, $subscription->option_name);
-            $subscription->hotopay_pay_method = $subscription->payment_type;
-            if ($subscription->pg == 'payple')
+            $this->printLog("Skip: Subscription #%d is being processed", $subscription_srl);
+            return;
+        }
+
+        try
+        {
+            // 목록을 조회한 뒤 해지되었거나 이미 갱신되었을 수 있으므로 다시 조회
+            $stmt = $this->oDB->query(
+                "SELECT subscription.*, billing_key.pg AS pg, billing_key.key AS billing_key, billing_key.payment_type AS payment_type,
+                        product.product_name AS product_name, product.product_status AS product_status, product.product_buyer_group AS buyer_group,
+                        option.title AS option_name, option.stock AS option_stock, option.billing_infinity_stock AS option_billing_infinity_stock, option.price * subscription.quantity AS original_price,
+                        member.nick_name AS nick_name, member.email_address AS email_address, member.phone_number AS phone_number
+                 FROM hotopay_subscription AS subscription
+                 LEFT JOIN hotopay_billing_key AS billing_key ON subscription.billing_key_idx = billing_key.key_idx
+                 LEFT JOIN hotopay_product AS product ON subscription.product_srl = product.product_srl
+                 LEFT JOIN hotopay_product_option AS option ON subscription.option_srl = option.option_srl
+                 LEFT JOIN member AS member ON subscription.member_srl = member.member_srl
+                 WHERE subscription.subscription_srl = ? AND subscription.esti_billing_date <= CURRENT_TIMESTAMP AND subscription.status = 'ACTIVE'",
+                [$subscription_srl]
+            );
+            $subscription = $stmt->fetchAll()[0] ?? null;
+            if (!$subscription)
             {
-                $subscription->hotopay_pay_method = 'paypl_'.$subscription->payment_type;
+                $this->printLog("Skip: Subscription #%d is no longer due", $subscription_srl);
+                return;
             }
 
-            echo PHP_EOL;
-            $this->printLog("Start renewing subscription");
-            $this->printLog("Billing Subscription: #" . $subscription->subscription_srl);
-            $this->printLog("MemberSrl: #" . $subscription->member_srl);
-            $this->printLog("Title: " . $subscription->item_name);
-            $this->printLog("Estimate Renewal Date: " . $subscription->esti_billing_date);
-
-            $optionValid = $this->checkOptionStock($subscription);
-            if (!$optionValid)
+            $this->renewSubscription($subscription);
+        }
+        catch (Throwable $e)
+        {
+            while ($this->oDB->getTransactionLevel() > 0)
             {
-                $this->printLog("Error: Out of stock; Cancel Renewing");
-                $this->printLog("Update Subscription Status: OUT_OF_STOCK");
-                $this->changeSubscriptionStatus($subscription->subscription_srl, 'OUT_OF_STOCK');
-
-                $purchase_srl = $this->addPurchase('OUT_OF_STOCK', $subscription);
-                $this->printLog("Add Purchase: #" . $purchase_srl);
-                continue;
+                $this->oDB->rollback();
             }
+            $this->printLog("Error: Failed to process subscription #%d; %s", $subscription_srl, $e->getMessage());
+        }
+        finally
+        {
+            $this->releaseLock($lock_name);
+        }
+    }
 
-            $trigger_obj = new stdClass();
-            $trigger_obj->subscription_srl = $subscription->subscription_srl;
-            $trigger_obj->member_srl = $subscription->member_srl;
-            $trigger_obj->pg = $subscription->pg;
-            $trigger_obj->product_srl = $subscription->product_srl;
-            $trigger_obj->option_srl = $subscription->option_srl;
-            $trigger_obj->quantity = $subscription->quantity;
-            $trigger_obj->price = $subscription->price;
-            $trigger_obj->billing_key_idx = $subscription->billing_key_idx;
-            $trigger_obj->register_date = $subscription->register_date;
-            $trigger_obj->esti_billing_date = $subscription->esti_billing_date;
-            $output = ModuleHandler::triggerCall('hotopay.renewSubscription', 'before', $trigger_obj);
-            if ($output->toBool() === false)
+    private function renewSubscription(object $subscription): void
+    {
+        $subscription->item_name = sprintf("%s (%s)", $subscription->product_name, $subscription->option_name);
+        $subscription->hotopay_pay_method = $subscription->payment_type;
+        if ($subscription->pg == 'payple')
+        {
+            $subscription->hotopay_pay_method = 'paypl_'.$subscription->payment_type;
+        }
+
+        echo PHP_EOL;
+        $this->printLog("Start renewing subscription");
+        $this->printLog("Billing Subscription: #" . $subscription->subscription_srl);
+        $this->printLog("MemberSrl: #" . $subscription->member_srl);
+        $this->printLog("Title: " . $subscription->item_name);
+        $this->printLog("Estimate Renewal Date: " . $subscription->esti_billing_date);
+
+        $optionValid = $this->checkOptionStock($subscription);
+        if (!$optionValid)
+        {
+            $this->printLog("Error: Out of stock; Cancel Renewing");
+            $this->printLog("Update Subscription Status: OUT_OF_STOCK");
+            $this->changeSubscriptionStatus($subscription->subscription_srl, 'OUT_OF_STOCK');
+
+            $purchase_srl = $this->addPurchase('OUT_OF_STOCK', $subscription);
+            $this->printLog("Add Purchase: #" . $purchase_srl);
+            return;
+        }
+
+        $trigger_obj = new stdClass();
+        $trigger_obj->subscription_srl = $subscription->subscription_srl;
+        $trigger_obj->member_srl = $subscription->member_srl;
+        $trigger_obj->pg = $subscription->pg;
+        $trigger_obj->product_srl = $subscription->product_srl;
+        $trigger_obj->option_srl = $subscription->option_srl;
+        $trigger_obj->quantity = $subscription->quantity;
+        $trigger_obj->price = $subscription->price;
+        $trigger_obj->billing_key_idx = $subscription->billing_key_idx;
+        $trigger_obj->register_date = $subscription->register_date;
+        $trigger_obj->esti_billing_date = $subscription->esti_billing_date;
+        $output = ModuleHandler::triggerCall('hotopay.renewSubscription', 'before', $trigger_obj);
+        if ($output->toBool() === false)
+        {
+            $this->printLog("Error: Failed renew subscription due to hotopay.renewSubscription before trigger; " . $output->message);
+            $this->printLog("Update Subscription Status: FAILED_RENEW_TRIGGER");
+            $this->changeSubscriptionStatus($subscription->subscription_srl, 'FAILED_RENEW_TRIGGER');
+
+            $purchase_srl = $this->addPurchase('FAILED_RENEW_TRIGGER', $subscription);
+            $this->printLog("Add Purchase: #" . $purchase_srl);
+
+            $removeGroup = $this->removeMemberGroup($subscription->member_srl, $subscription->buyer_group);
+            if (!$removeGroup->toBool())
             {
-                $this->printLog("Error: Failed renew subscription due to hotopay.renewSubscription before trigger; " . $output->message);
-                $this->printLog("Update Subscription Status: FAILED_RENEW_TRIGGER");
-                $this->changeSubscriptionStatus($subscription->subscription_srl, 'FAILED_RENEW_TRIGGER');
-
-                $purchase_srl = $this->addPurchase('FAILED_RENEW_TRIGGER', $subscription);
-                $this->printLog("Add Purchase: #" . $purchase_srl);
-
-                $removeGroup = $this->removeMemberGroup($subscription->member_srl, $subscription->buyer_group);
-                if (!$removeGroup->toBool())
-                {
-                    $this->printLog("Error: Failed to remove member group; " . $removeGroup->message);
-                }
-                $this->printLog("Remove Member Group: " . $subscription->buyer_group);
-
-                $trigger_obj->purchase_srl = $purchase_srl;
-                $trigger_obj->billing_status = 'FAILED_RENEW_TRIGGER';
-                ModuleHandler::triggerCall('hotopay.renewSubscription', 'after', $trigger_obj);
-                continue;
+                $this->printLog("Error: Failed to remove member group; " . $removeGroup->message);
             }
+            $this->printLog("Remove Member Group: " . $subscription->buyer_group);
 
-            $this->printLog("Renewing Subscription...");
-            $output = $this->requestBilling($subscription);
-            if (isset($output->data->PCD_PAYER_ID)) $output->data->PCD_PAYER_ID = '*** secret ***';
-            $subscription->pay_data = $output->data;
-            $subscription->receipt_url = $output->data->receipt_url;
-            if ($output->error != 0 )
-            {
-                $this->printLog("Error: Failed to renew subscription; " . $output->message);
-                $this->printLog("Update Subscription Status: FAILED_RENEW");
-                $this->changeSubscriptionStatus($subscription->subscription_srl, 'FAILED_RENEW');
-
-                $purchase_srl = $this->addPurchase('FAILED_RENEW', $subscription);
-                $this->printLog("Add Purchase: #" . $purchase_srl);
-
-                $removeGroup = $this->removeMemberGroup($subscription->member_srl, $subscription->buyer_group);
-                if (!$removeGroup->toBool())
-                {
-                    $this->printLog("Error: Failed to remove member group; " . $removeGroup->message);
-                }
-                $this->printLog("Remove Member Group: " . $subscription->buyer_group);
-
-                $trigger_obj->purchase_srl = $purchase_srl;
-                $trigger_obj->billing_status = 'FAILED_RENEW';
-                ModuleHandler::triggerCall('hotopay.renewSubscription', 'after', $trigger_obj);
-                continue;
-            }
-
-            $this->printLog("Successfully renewed");
-            $this->minusOptionStock($subscription, 1);
-            $this->addPurchase('DONE', $subscription, $output->data->purchase_srl);
-            $this->printLog("Add Purchase: #" . $output->data->purchase_srl);
-            $next_esti_billing_date = $this->updateSubscriptionEstiBillingDate($subscription);
-
-            $trigger_obj->purchase_srl = $output->data->purchase_srl;
-            $trigger_obj->billing_status = 'DONE';
-            $trigger_obj->esti_billing_date = $next_esti_billing_date;
+            $trigger_obj->purchase_srl = $purchase_srl;
+            $trigger_obj->billing_status = 'FAILED_RENEW_TRIGGER';
             ModuleHandler::triggerCall('hotopay.renewSubscription', 'after', $trigger_obj);
-            $this->printLog("End renewing subscription");
+            return;
         }
+
+        $this->printLog("Renewing Subscription...");
+        $output = $this->requestBilling($subscription);
+        if (isset($output->data->PCD_PAYER_ID)) $output->data->PCD_PAYER_ID = '*** secret ***';
+        $subscription->pay_data = $output->data;
+        $subscription->receipt_url = $output->data->receipt_url;
+        if ($output->error != 0 )
+        {
+            $this->printLog("Error: Failed to renew subscription; " . $output->message);
+            $this->printLog("Update Subscription Status: FAILED_RENEW");
+            $this->changeSubscriptionStatus($subscription->subscription_srl, 'FAILED_RENEW');
+
+            $purchase_srl = $this->addPurchase('FAILED_RENEW', $subscription);
+            $this->printLog("Add Purchase: #" . $purchase_srl);
+
+            $removeGroup = $this->removeMemberGroup($subscription->member_srl, $subscription->buyer_group);
+            if (!$removeGroup->toBool())
+            {
+                $this->printLog("Error: Failed to remove member group; " . $removeGroup->message);
+            }
+            $this->printLog("Remove Member Group: " . $subscription->buyer_group);
+
+            $trigger_obj->purchase_srl = $purchase_srl;
+            $trigger_obj->billing_status = 'FAILED_RENEW';
+            ModuleHandler::triggerCall('hotopay.renewSubscription', 'after', $trigger_obj);
+            return;
+        }
+
+        $this->printLog("Successfully renewed");
+        // 주문을 저장하지 못하더라도 다음 실행에서 다시 청구하지 않도록 결제 예정일부터 변경
+        $next_esti_billing_date = $this->updateSubscriptionEstiBillingDate($subscription);
+        $this->minusOptionStock($subscription, $subscription->quantity);
+        $this->addPurchase('DONE', $subscription, $output->data->purchase_srl);
+        $this->printLog("Add Purchase: #" . $output->data->purchase_srl);
+
+        $trigger_obj->purchase_srl = $output->data->purchase_srl;
+        $trigger_obj->billing_status = 'DONE';
+        $trigger_obj->esti_billing_date = $next_esti_billing_date;
+        ModuleHandler::triggerCall('hotopay.renewSubscription', 'after', $trigger_obj);
+        $this->printLog("End renewing subscription");
     }
 
     private function changeSubscriptionStatus($subscription_srl, $status)
@@ -388,7 +454,7 @@ class HotopayCronJob extends Hotopay {
         {
             $this->printLog("Option Stock: " . $subscription->option_stock);
 
-            return ($subscription->option_stock > 0);
+            return ($subscription->option_stock >= $subscription->quantity);
         }
     }
 
@@ -418,13 +484,21 @@ class HotopayCronJob extends Hotopay {
             case "toss":
                 $oToss = new Toss(true);
                 $output = $oToss->requestBilling($subscription);
+                $output->data ??= new stdClass();
                 $output->data->receipt_url = $output->data->receipt->url ?? "";
                 break;
 
             case "payple":
                 $oPayple = new Payple();
                 $output = $oPayple->requestBilling($subscription);
+                $output->data ??= new stdClass(); // 통신에 실패하면 data가 없음
                 $output->data->receipt_url = $output->data->PCD_PAY_CARDRECEIPT ?? "";
+                break;
+
+            default:
+                $output = new BaseObject(-1, "Unknown PG: " . $subscription->pg);
+                $output->data = new stdClass();
+                $output->data->receipt_url = "";
                 break;
         }
         return $output;
