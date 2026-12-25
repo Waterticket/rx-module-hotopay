@@ -88,12 +88,12 @@ class Paypal extends Hotopay {
     {
         $order_id = 'HT'.str_pad($order_srl, 4, "0", STR_PAD_LEFT);
         $accessToken = $this->getAccessToken();
-        $http_host = getenv('HTTP_HOST');
+        $base_url = $this->_getCallbackBaseUrl();
         $post_field = array(
             "intent" => "CAPTURE",
             "application_context" => array(
-                "return_url" => "https://{$http_host}/hotopay/payStatus/paypal/success/{$order_id}",
-                "cancel_url" => "https://{$http_host}/hotopay/payStatus/paypal/fail/{$order_id}",
+                "return_url" => "{$base_url}/hotopay/payStatus/paypal/success/{$order_id}",
+                "cancel_url" => "{$base_url}/hotopay/payStatus/paypal/fail/{$order_id}",
                 "brand_name" => "HotoPay",
                 "locale" => "ko-KR",
                 "landing_page" => "LOGIN",

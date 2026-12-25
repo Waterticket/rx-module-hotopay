@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="__header.html" />
 
 <h1>BillingKey Delete</h1>
@@ -48,8 +49,7 @@
     <div class="x_control-group">
         <label class="x_control-label" for="key">{$lang->key}</label>
         <div class="x_controls">
-            <input type="hidden" name="key" id="key" value="{$billingkey->key}">
-            <p>{$billingkey->key}</p>
+            <p>{strlen($billingkey->key ?? '') > 12 ? '****' . substr($billingkey->key, -4) : (empty($billingkey->key) ? '-' : '설정됨')}</p>
         </div>
     </div>
 

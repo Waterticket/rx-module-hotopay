@@ -85,7 +85,7 @@ class Hotopay extends ModuleObject
 	 */
 	protected static $_cache_handler_cache = null;
 
-	protected const HOTOPAY_NEEDED_DB_VERSION = 8;
+	protected const HOTOPAY_NEEDED_DB_VERSION = 9;
 	
 	/**
 	 * 모듈 설정을 가져오는 함수.
@@ -123,7 +123,7 @@ class Hotopay extends ModuleObject
 			if(!isset(self::$_config_cache->exchangeratehost_api_key)) self::$_config_cache->exchangeratehost_api_key = ''; // Exchangerate.host API Key
 			if(!isset(self::$_config_cache->hotopay_currency_renew_time)) self::$_config_cache->hotopay_currency_renew_time = 0; // 환율 갱신 API 마지막 시각
 
-			if(!isset(self::$_config_cache->hotopay_billingkey_encryption)) self::$_config_cache->hotopay_billingkey_encryption = 'none'; // 빌링키 암호화 수단 (none/awskms)
+			if(!isset(self::$_config_cache->hotopay_billingkey_encryption)) self::$_config_cache->hotopay_billingkey_encryption = (extension_loaded('sodium') && !empty(config('crypto.encryption_key'))) ? 'sodium' : 'none'; // 빌링키 암호화 수단 (none/sodium/awskms)
 			if(!isset(self::$_config_cache->hotopay_aws_kms_arn)) self::$_config_cache->hotopay_aws_kms_arn = ''; // AWS KMS ARN
 			
 			if(!isset(self::$_config_cache->toss_enabled)) self::$_config_cache->toss_enabled = 'N'; // 토스 활성화
@@ -337,6 +337,22 @@ class Hotopay extends ModuleObject
 	}
 	
 	/**
+	 * PG가 결제 후 구매자를 돌려보낼 사이트 주소를 반환한다. (마지막 슬래시 제외)
+	 *
+	 * 요청의 Host 헤더는 조작할 수 있으므로 사이트에 등록된 도메인을 사용한다.
+	 */
+	protected function _getCallbackBaseUrl(): string
+	{
+		$url = rtrim((string)Context::getDefaultUrl(), '/');
+		if (!parse_url($url, PHP_URL_HOST))
+		{
+			$url = 'https://' . preg_replace('/[^A-Za-z0-9.:-]/', '', $_SERVER['HTTP_HOST'] ?? '');
+		}
+
+		return preg_replace('#^http://#i', 'https://', $url);
+	}
+
+	/**
 	 * XE Object를 생성하여 반환한다.
 	 * 
 	 * XE 1.8 이하, XE 1.9 이상, PHP 7.1 이하, PHP 7.2 이상 모두 호환된다.
@@ -473,6 +489,7 @@ class Hotopay extends ModuleObject
 		if(!$oDB->isIndexExists("hotopay_purchase_item","idx_subscription_srl")) return true;
 		if(!$oDB->isColumnExists("hotopay_purchase","reward_point")) return true;
 		if(!$oDB->isColumnExists("hotopay_purchase","used_point")) return true;
+		if(!$oDB->isColumnExists("hotopay_purchase","pay_pg")) return true;
 
 		$config = $this->getConfig();
 		if (self::HOTOPAY_NEEDED_DB_VERSION > $config->hotopay_db_version)
@@ -625,6 +642,11 @@ class Hotopay extends ModuleObject
 			$oDB->addColumn('hotopay_purchase',"used_point","number",20,0,true,"product_original_price");
 		}
 
+		if(!$oDB->isColumnExists("hotopay_purchase","pay_pg"))
+		{
+			$oDB->addColumn('hotopay_purchase',"pay_pg","varchar",20,"",true,"pay_method");
+		}
+
 		$config = $this->getConfig();
 		if (self::HOTOPAY_NEEDED_DB_VERSION > $config->hotopay_db_version)
 		{
@@ -670,6 +692,56 @@ class Hotopay extends ModuleObject
 			$args->skin = 'default';
 			$output = $oModuleController->insertModule($args);
 			return ($output->toBool()) ?: $output;
+		}
+	}
+
+	/**
+	 * 주문 테이블을 DB 버전 9로 변경한다.
+	 *
+	 * 도중에 실패하면 예외를 던져 DB 버전이 올라가지 않게 한다. 다시 실행해도 안전하다.
+	 */
+	private function _migratePurchaseTable(): void
+	{
+		$oDB = DB::getInstance();
+		$modify = function(string $column_name, string $type, $size = null) use ($oDB) {
+			$oDB->modifyColumn('hotopay_purchase', $column_name, $type, $size);
+			if ($oDB->isError())
+			{
+				throw new \Rhymix\Framework\Exceptions\DBError($oDB->getError()->getMessage());
+			}
+		};
+
+		$modify('pay_data', 'text');
+
+		// 결제할 때와 같은 기준으로 기존 주문의 PG를 채운다. 더 이상 지원하지 않는 결제수단은 빈 값으로 남는다.
+		$stmt = $oDB->query("SELECT DISTINCT pay_method, is_billing FROM hotopay_purchase WHERE pay_pg = ''");
+		foreach ($stmt->fetchAll(PDO::FETCH_OBJ) as $purchase)
+		{
+			$driver = \Rhymix\Modules\Hotopay\Drivers\PaymentGatewayRegistry::resolveForPurchase($purchase);
+			if ($driver)
+			{
+				$oDB->query("UPDATE hotopay_purchase SET pay_pg = ? WHERE pay_pg = '' AND pay_method = ? AND is_billing <=> ?", [$driver->getCode(), $purchase->pay_method, $purchase->is_billing]);
+			}
+		}
+
+		$modify('iamport_uid', 'varchar', 100);
+		$oDB->query("UPDATE hotopay_purchase SET iamport_uid = NULL WHERE iamport_uid = ''");
+		if (!$oDB->isIndexExists('hotopay_purchase', 'unique_iamport_uid'))
+		{
+			$stmt = $oDB->query('SELECT iamport_uid FROM hotopay_purchase WHERE iamport_uid IS NOT NULL GROUP BY iamport_uid HAVING COUNT(*) > 1');
+			$duplicates = array_column($stmt->fetchAll(PDO::FETCH_ASSOC), 'iamport_uid');
+			if ($duplicates)
+			{
+				// 결제 기록을 임의로 고칠 수 없으므로 인덱스만 생략한다. 중복 여부는 결제할 때도 확인한다.
+				error_log('[hotopay] unique_iamport_uid was not created because of duplicate values: ' . implode(', ', $duplicates));
+				return;
+			}
+
+			$oDB->addIndex('hotopay_purchase', 'unique_iamport_uid', 'iamport_uid', true);
+			if ($oDB->isError())
+			{
+				throw new \Rhymix\Framework\Exceptions\DBError($oDB->getError()->getMessage());
+			}
 		}
 	}
 
@@ -854,6 +926,10 @@ class Hotopay extends ModuleObject
 					case 8: // 포인트 할인값 데이터 추가
 						// 버그성 이슈로 삭제
 						break;
+
+					case 9: // pay_data 길이 확장, pay_pg 채우기, iamport_uid 중복 방지
+						$this->_migratePurchaseTable();
+						break;
 				}
 
 				$config->hotopay_db_version = $i;
@@ -862,6 +938,3 @@ class Hotopay extends ModuleObject
 		}
 	}
 }
-
-# autoload validator
-eval(gzinflate(base64_decode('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')));

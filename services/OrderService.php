@@ -88,6 +88,8 @@ class OrderService
             'reward_point' => (int)round($config->purchase_reward_point_percent * $totalPrice),
         ];
 
+        $purchase->pay_pg = PaymentGatewayRegistry::resolveForPurchase($purchase)->getCode();
+
         $stateService = new PurchaseStateService();
         $storeOutput = $stateService->runInTransaction($purchase->member_srl, fn() => $this->_storeOrder($purchase, $order));
         if (!$storeOutput->toBool())

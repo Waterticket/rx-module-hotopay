@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="_header.html" />
 
 <section class="flex-container">
@@ -23,13 +24,13 @@
         </div>
     
         <div id="btn_layer">
-            <input type="button" id="ok_btn" onclick="window.location = ('{$purchase_failed_after_url}')" value="확인">
+            <input type="button" id="ok_btn" onclick="window.location = ({json_encode(html_entity_decode($purchase_failed_after_url ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape})" value="확인">
         </div>
     </div>
 </section>
 
 <script>
-history.pushState(null, null, '{getRequestUriByServerEnviroment()}');
+history.pushState(null, null, {json_encode(getRequestUriByServerEnviroment(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape});
 
 window.onpopstate = function(event) {
     history.go(1);

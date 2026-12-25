@@ -12,6 +12,7 @@ spl_autoload_register(function($className) {
         "KakaoPay" => "KakaoPay/KakaoPay.php",
         "Iamport" => "Iamport/Iamport.php",
         "Payple" => "Payple/Payple.php",
+        "HotopayLicenseValidator" => "HotopayLicenseValidator.php",
         "HotopayLib\Currency\driver\Fixer" => "Currency/driver/Fixer.php",
         "HotopayLib\Currency\driver\Exchangeratehost" => "Currency/driver/Exchangeratehost.php",
         "HotopayLib\Currency\driver\Hotoapi" => "Currency/driver/Hotoapi.php",

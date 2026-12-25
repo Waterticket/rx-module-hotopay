@@ -53,7 +53,8 @@ class HotopayCronJob extends Hotopay {
 
     private function printLog(string $message, ...$args)
     {
-        echo sprintf("[".date("Y-m-d H:i:s")."] " . $message, ...$args) . PHP_EOL;
+        // 상품명이나 PG 메시지에 포함된 %를 서식으로 해석하지 않도록 인자가 있을 때만 서식을 적용한다.
+        echo "[" . date("Y-m-d H:i:s") . "] " . ($args ? sprintf($message, ...$args) : $message) . PHP_EOL;
     }
 
     private function updateLastCronRunTime()
@@ -180,6 +181,12 @@ class HotopayCronJob extends Hotopay {
 
     private function renewSubscriptions()
     {
+        // 모듈 업데이트 전에는 결제한 뒤 주문을 저장할 수 없으므로 청구하지 않는다.
+        if (($this->config->hotopay_db_version ?? 0) < self::HOTOPAY_NEEDED_DB_VERSION || !$this->oDB->isColumnExists('hotopay_purchase', 'pay_pg'))
+        {
+            return $this->printLog("Error: Skip renewing subscriptions; The Hotopay database is outdated. Run the module update on the admin page first");
+        }
+
         // 같은 DB 서버를 사용하는 다른 사이트의 크론과 겹치지 않도록 사이트마다 다른 잠금 이름을 사용
         $lock_name = 'hotopay_cron_renew_' . md5(RX_BASEDIR . config('db.master.database') . config('db.master.prefix'));
         if (!$this->getLock($lock_name))
@@ -235,6 +242,8 @@ class HotopayCronJob extends Hotopay {
             return;
         }
 
+        $subscription = null;
+        $transaction_level = $this->oDB->getTransactionLevel();
         try
         {
             // 목록을 조회한 뒤 해지되었거나 이미 갱신되었을 수 있으므로 다시 조회
@@ -258,19 +267,85 @@ class HotopayCronJob extends Hotopay {
                 return;
             }
 
+            // 같은 결제 예정일에는 항상 같은 주문번호로 요청해야 다시 시도해도 중복으로 청구되지 않는다.
+            $subscription->pg_order_id = \Rhymix\Modules\Hotopay\Services\PurchaseStateService::formatRenewalOrderId((int)$subscription->subscription_srl, $subscription->esti_billing_date);
             $this->renewSubscription($subscription);
         }
         catch (Throwable $e)
         {
-            while ($this->oDB->getTransactionLevel() > 0)
+            // 교착 상태 등으로 DB가 트랜잭션을 이미 되돌렸어도 나머지 구독을 계속 처리할 수 있어야 한다.
+            try
             {
-                $this->oDB->rollback();
+                \Rhymix\Modules\Hotopay\Services\PurchaseStateService::rollbackToLevel($transaction_level);
+            }
+            catch (Throwable $rollback_error)
+            {
+                $this->printLog("Error: Failed to rollback; %s", $rollback_error->getMessage());
             }
             $this->printLog("Error: Failed to process subscription #%d; %s", $subscription_srl, $e->getMessage());
+
+            if (!empty($subscription->is_charged))
+            {
+                $this->handleUnrecordedRenewal($subscription, $e->getMessage());
+            }
+            elseif ($subscription && empty($subscription->is_period_updated))
+            {
+                // 빌링키 복호화 실패처럼 다시 시도해도 해결되지 않는 오류를 관리자가 알 수 있어야 한다.
+                $this->sendRenewalReviewAlert($subscription, '정기결제를 갱신하는 중 오류가 발생했습니다. 구독 상태가 활성이면 다음 크론 실행 때 다시 시도하므로, 빌링키와 PG사의 결제 내역을 확인해주세요. 오류: ' . $e->getMessage());
+            }
         }
         finally
         {
             $this->releaseLock($lock_name);
+        }
+    }
+
+    /** 결제한 뒤 오류가 발생하여 주문을 저장하지 못한 구독을 처리한다. */
+    private function handleUnrecordedRenewal(object $subscription, string $message): void
+    {
+        try
+        {
+            if (empty($subscription->is_period_updated))
+            {
+                $this->holdSubscription($subscription, '결제되었지만 처리 중 오류가 발생했습니다: ' . $message);
+                return;
+            }
+            $this->sendRenewalReviewAlert($subscription, '결제되었지만 처리 중 오류가 발생하여 주문 내역이 저장되지 않았을 수 있습니다. 주문 목록과 PG사의 결제 내역을 확인해주세요. 오류: ' . $message);
+        }
+        catch (Throwable $e)
+        {
+            error_log(sprintf('[hotopay] subscription #%d (%s) was charged but not recorded: %s', $subscription->subscription_srl, $subscription->pg_order_id, $e->getMessage()));
+            $this->printLog("Error: Failed to hold subscription #%d; %s", $subscription->subscription_srl, $e->getMessage());
+        }
+    }
+
+    /** 결제 여부를 알 수 없는 구독을 관리자가 확인할 때까지 다시 청구하지 않는다. 구매자의 그룹은 유지한다. */
+    private function holdSubscription(object $subscription, string $reason): void
+    {
+        $this->changeSubscriptionStatus($subscription->subscription_srl, 'PENDING_RENEW');
+        $this->printLog("Update Subscription Status: PENDING_RENEW");
+        $this->sendRenewalReviewAlert($subscription, $reason . ' / PG사에서 위 주문번호의 결제 여부를 확인해주세요. 결제되었다면 다음 결제 예정일을 변경한 뒤 구독 상태를 활성으로 바꾸고, 결제되지 않았다면 구독 상태만 활성으로 바꾸면 다시 결제를 시도합니다.');
+    }
+
+    private function sendRenewalReviewAlert(object $subscription, string $reason): void
+    {
+        error_log(sprintf('[hotopay] manual review required for subscription #%d (%s): %s', $subscription->subscription_srl, $subscription->pg_order_id, $reason));
+
+        $cache_key = 'hotopay:renewal_review:' . $subscription->pg_order_id . ':' . md5($reason);
+        try
+        {
+            if (\Rhymix\Framework\Cache::get($cache_key))
+            {
+                return;
+            }
+
+            $body = sprintf('구독 번호: #%d<br>PG 주문번호: %s<br>결제 예정일: %s<br><br>%s', $subscription->subscription_srl, $subscription->pg_order_id, $subscription->esti_billing_date, escape($reason));
+            CommunicationController::getInstance()->sendMessage(4, 4, '[HotoPay] 확인이 필요한 정기결제가 있습니다.', $body);
+            \Rhymix\Framework\Cache::set($cache_key, true, 86400);
+        }
+        catch (Throwable $e)
+        {
+            $this->printLog("Warning: Failed to send renewal alert; %s", $e->getMessage());
         }
     }
 
@@ -338,6 +413,18 @@ class HotopayCronJob extends Hotopay {
 
         $this->printLog("Renewing Subscription...");
         $output = $this->requestBilling($subscription);
+        if ($output->get('is_not_requested'))
+        {
+            $this->printLog("Warning: Payment was not requested; Subscription is unchanged and will be retried; " . $output->message);
+            $this->sendRenewalReviewAlert($subscription, 'PG사에 결제를 요청하지 못했습니다. 다음 크론 실행 때 다시 시도합니다. 오류: ' . $output->message);
+            return;
+        }
+        if ($output->get('is_unknown'))
+        {
+            $this->printLog("Warning: Payment result is unknown; " . $output->message);
+            $this->holdSubscription($subscription, '결제 결과를 확인할 수 없습니다: ' . $output->message);
+            return;
+        }
         if (isset($output->data->PCD_PAYER_ID)) $output->data->PCD_PAYER_ID = '*** secret ***';
         $subscription->pay_data = $output->data;
         $subscription->receipt_url = $output->data->receipt_url;
@@ -364,8 +451,11 @@ class HotopayCronJob extends Hotopay {
         }
 
         $this->printLog("Successfully renewed");
+        $subscription->is_charged = true;
+        $subscription->extra_vars = (object)['pg_order_id' => $subscription->pg_order_id]; // 환불과 웹훅에서 사용
         // 주문을 저장하지 못하더라도 다음 실행에서 다시 청구하지 않도록 결제 예정일부터 변경
         $next_esti_billing_date = $this->updateSubscriptionEstiBillingDate($subscription);
+        $subscription->is_period_updated = true;
         $this->minusOptionStock($subscription, $subscription->quantity);
         $this->addPurchase('DONE', $subscription, $output->data->purchase_srl);
         $this->printLog("Add Purchase: #" . $output->data->purchase_srl);
@@ -373,6 +463,7 @@ class HotopayCronJob extends Hotopay {
         $trigger_obj->purchase_srl = $output->data->purchase_srl;
         $trigger_obj->billing_status = 'DONE';
         $trigger_obj->esti_billing_date = $next_esti_billing_date;
+        $subscription->is_charged = false; // 주문까지 저장했으므로 이후 트리거의 오류는 결제와 관련이 없음
         ModuleHandler::triggerCall('hotopay.renewSubscription', 'after', $trigger_obj);
         $this->printLog("End renewing subscription");
     }
@@ -396,13 +487,14 @@ class HotopayCronJob extends Hotopay {
         $extra_vars = serialize($subscription->extra_vars ?? new stdClass());
         $pay_data = json_encode($subscription->pay_data ?? new stdClass());
 
-        $stmt = $this->oDB->prepare("INSERT INTO hotopay_purchase (purchase_srl, member_srl, title, products, pay_method, product_purchase_price, product_original_price, pay_status, pay_data, is_billing, receipt_url, extra_vars, regdate)
-                 VALUES (:purchase_srl, :member_srl, :title, :products, :pay_method, :product_purchase_price, :product_original_price, :pay_status, :pay_data, :is_billing, :receipt_url, :extra_vars, :regdate)");
+        $stmt = $this->oDB->prepare("INSERT INTO hotopay_purchase (purchase_srl, member_srl, title, products, pay_method, pay_pg, product_purchase_price, product_original_price, pay_status, pay_data, is_billing, receipt_url, extra_vars, regdate)
+                 VALUES (:purchase_srl, :member_srl, :title, :products, :pay_method, :pay_pg, :product_purchase_price, :product_original_price, :pay_status, :pay_data, :is_billing, :receipt_url, :extra_vars, :regdate)");
         $stmt->bindValue(":purchase_srl", $purchase_srl);
         $stmt->bindValue(":member_srl", $subscription->member_srl);
         $stmt->bindValue(":title", $subscription->item_name);
         $stmt->bindValue(":products", '');
         $stmt->bindValue(":pay_method", $subscription->hotopay_pay_method);
+        $stmt->bindValue(":pay_pg", \Rhymix\Modules\Hotopay\Drivers\PaymentGatewayRegistry::resolveForPurchase((object)['pay_method' => $subscription->hotopay_pay_method, 'is_billing' => 'Y'])?->getCode() ?? '');
         $stmt->bindValue(":product_purchase_price", $subscription->price);
         $stmt->bindValue(":product_original_price", $subscription->original_price);
         $stmt->bindValue(":pay_status", $status);

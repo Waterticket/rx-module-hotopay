@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="__header.html" />
 
 {@
@@ -141,7 +142,7 @@
             </table>
             <a href="javascript:void(0)" onclick="add_option()">+ 옵션 추가하기</a><br>
             <script>
-                var option_count = {$i};
+                var option_count = {(int)$i};
                 function add_option() {
                     option_count++;
                     
@@ -212,7 +213,7 @@
         <div class="x_controls">
             <label><input type="radio" name="product_buyer_group" value="0" checked="checked"|cond="$product->product_buyer_group == 0">&nbsp;부여 안함</label>
             <!--@foreach($groups as $group)-->
-            <label><input type="radio" name="product_buyer_group" value="{$group->group_srl}" checked="checked"|cond="$product->product_buyer_group == $group->group_srl">&nbsp;{$group->title}</label>
+            <label><input type="radio" name="product_buyer_group" value="{$group->group_srl}" checked="checked"|cond="$product->product_buyer_group == $group->group_srl">&nbsp;{$group->title|autolang}</label>
             <!--@endforeach-->
             <p class="x_help-block">구매시 부여할 그룹을 선택합니다. 정기결제 상품은 구매 후 다음 만료일 전까지 해당 그룹이 유효하며 기한 만료 혹은 결재 실패시 회수됩니다.</p>
         </div>

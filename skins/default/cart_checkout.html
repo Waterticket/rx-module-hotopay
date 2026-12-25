@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="_header.html" />
 <load target="css/list.scss" />
 
@@ -5,8 +6,8 @@
 {@ $logged_info = Context::get('logged_info'); }
 <script src="https://js.tosspayments.com/v1/payment-widget"></script>
 <script>
-const clientKey = '{$hotopay_config->toss_payments_client_key}';
-const customerKey = 'HTMEMBER{$logged_info->member_srl}';
+const clientKey = {json_encode($hotopay_config->toss_payments_client_key ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
+const customerKey = {json_encode('HTMEMBER' . $logged_info->member_srl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
 const paymentWidget = PaymentWidget(clientKey, customerKey);  // 결제위젯 초기화
 
 function updatePrice(price)
@@ -26,8 +27,8 @@ function _purchaseSubmit(form)
             orderName: data.order_name,
             successUrl: window.location.origin + data.success_url,
             failUrl: window.location.origin + data.fail_url,
-            customerEmail: '{$logged_info->email_address}',
-            customerName: '{$logged_info->user_name}'
+            customerEmail: {json_encode($logged_info->email_address ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
+            customerName: {json_encode($logged_info->user_name ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape}
         });
     });
 
@@ -184,8 +185,8 @@ function _purchaseSubmit(form){return checkCheckbox();}
                     <script>
                         jQuery(function($) {
                             $('#hotopay_form').submit(function() {
-                                if (!$('.extra_info_{$extra_info->key_name}:checked').length) {
-                                    alert('[{$extra_info->title}] 항목을 선택해주세요.');
+                                if (!$({json_encode('.extra_info_' . $extra_info->key_name . ':checked', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape}).length) {
+                                    alert({json_encode('[' . $extra_info->title . '] 항목을 선택해주세요.', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape});
                                     return false;
                                 }
                             });
@@ -210,7 +211,7 @@ function _purchaseSubmit(form){return checkCheckbox();}
             <!--@endif-->
 
             <section id="purchase_check">
-                <label><input type="checkbox" id="purchase_checkbox" name="purchase_checkbox" required>&nbsp;위 결제 사항과 <a href="{$hotopay_config->purchase_term_url}" style="text-decoration: underline; color: #ff4757;" target="_blank">전자금융거래 이용약관</a>을 확인하고 결제를 진행합니다.</label>
+                <label><input type="checkbox" id="purchase_checkbox" name="purchase_checkbox" required>&nbsp;위 결제 사항과 <a href="{preg_match('#^(?:https?://|/)#i', $hotopay_config->purchase_term_url ?? '') ? $hotopay_config->purchase_term_url : '#'}" style="text-decoration: underline; color: #ff4757;" target="_blank">전자금융거래 이용약관</a>을 확인하고 결제를 진행합니다.</label>
             </section>
 
             <br>
@@ -236,12 +237,12 @@ $(document).ready(function() {
     optionChange();
 });
 
-const user_point = {$point};
+const user_point = {(int)$point};
 var max_point = 0;
 
 function optionChange()
 {
-    var t_price = {$purchase_price};
+    var t_price = {(float)$purchase_price};
 
     if (user_point > t_price) {
         max_point = t_price;

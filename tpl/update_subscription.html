@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="__header.html" />
 <h1>Subscription Update</h1>
 
@@ -94,6 +95,8 @@
         <div class="x_controls">
             <select id="status" name="status">
                 <option value="ACTIVE" selected="selected"|cond="$subscription->status == 'ACTIVE'">활성 (ACTIVE)</option>
+                <option value="PENDING" selected="selected"|cond="$subscription->status == 'PENDING'">결제 대기중 (PENDING)</option>
+                <option value="PENDING_RENEW" selected="selected"|cond="$subscription->status == 'PENDING_RENEW'">갱신 결제 확인 필요 (PENDING_RENEW)</option>
                 <option value="CANCELED" selected="selected"|cond="$subscription->status == 'CANCELED'">정기결제 취소 (CANCELED)</option>
                 <option value="CANCELED_REFUND" selected="selected"|cond="$subscription->status == 'CANCELED_REFUND'">상품 환불로 인한 정기결제 취소 (CANCELED_REFUND)</option>
                 <option value="FAILED_RENEW" selected="selected"|cond="$subscription->status == 'FAILED_RENEW'">결제수단 이슈로 인한 정기결제 실패 (FAILED_RENEW)</option>

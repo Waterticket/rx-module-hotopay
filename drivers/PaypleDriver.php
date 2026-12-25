@@ -3,6 +3,7 @@
 namespace Rhymix\Modules\Hotopay\Drivers;
 
 use HotopayModel;
+use Rhymix\Modules\Hotopay\Services\PurchaseStateService;
 
 /**
  * 페이플 일반결제 및 정기결제
@@ -263,7 +264,7 @@ class PaypleDriver extends AbstractPaymentGateway
             return parent::handleWebhook($event, $vars, $config);
         }
 
-        if (!is_string($vars->PCD_PAY_OID ?? null) || !$this->parsePurchaseSrl($vars->PCD_PAY_OID))
+        if (!is_string($vars->PCD_PAY_OID ?? null) || (!$this->parsePurchaseSrl($vars->PCD_PAY_OID) && !PurchaseStateService::parseRenewalOrderId($vars->PCD_PAY_OID)))
         {
             return $this->webhookError('msg_invalid_request');
         }

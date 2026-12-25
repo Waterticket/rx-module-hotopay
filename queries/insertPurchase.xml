@@ -8,6 +8,7 @@
 	<column name="title" var="title" notnull="notnull" />
 	<column name="products" var="products" />
 	<column name="pay_method" var="pay_method" notnull="notnull" />
+	<column name="pay_pg" var="pay_pg" default="" />
 	<column name="product_purchase_price" var="product_purchase_price" />
 	<column name="product_original_price" var="product_original_price" />
 	<column name="used_point" var="used_point" />

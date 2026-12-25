@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="__header.html" />
 
 <h1>결제수단 목록</h1>
@@ -25,6 +26,7 @@
             <th scope="col">{$lang->payment_type}</th>
             <th scope="col">{$lang->alias}</th>
             <th scope="col">{$lang->number}</th>
+            <th scope="col">{$lang->key}</th>
             <th scope="col">{$lang->regdate}</th>
             <th scope="col">{$lang->cmd_setup}</th>
             <th scope="col">{$lang->cmd_delete}</th>
@@ -42,6 +44,7 @@
             <td class="nowr">{$val->payment_type}</td>
             <td class="nowr">{$val->alias}</td>
             <td class="nowr">{$val->number}</td>
+            <td class="nowr">{strlen($val->key ?? '') > 12 ? '****' . substr($val->key, -4) : (empty($val->key) ? '-' : '설정됨')}</td>
             <td class="nowr">{(($val->regdate > 0) ? date("Y-m-d H:i:s", $val->regdate) : "-")}</td>
             <td class="nowr"><a href="{getUrl('act','dispHotopayAdminUpdateBillingKey','key_idx',$val->key_idx)}" title="{$lang->cmd_setup}">{$lang->cmd_setup}</a></td>
             <td class="nowr"><a href="{getUrl('act','dispHotopayAdminDeleteBillingKey','key_idx',$val->key_idx)}" title="{$lang->cmd_delete}">{$lang->cmd_delete}</a></td>

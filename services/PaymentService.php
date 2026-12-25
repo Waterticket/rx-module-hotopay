@@ -127,8 +127,8 @@ class PaymentService
         }
         catch (\Throwable $e)
         {
-            $this->_notificationService->alertManualReview($purchaseSrl, '결제를 승인하는 중 오류가 발생했습니다. PG사에서 실제 결제 여부를 확인해주세요.');
             error_log(sprintf('[hotopay] approval failed for purchase #%d: %s', $purchaseSrl, $e->getMessage()));
+            $this->_holdForReview($purchase, new \BaseObject(-1, '결제를 승인하는 중 오류가 발생했습니다.'));
             return new \BaseObject(-1, '결제 승인 결과를 확인할 수 없습니다. 관리자에게 문의해주세요.');
         }
         if (!$result->toBool())
@@ -169,7 +169,8 @@ class PaymentService
     /** 결제되었을 수 있지만 승인 결과를 알 수 없는 주문을 그대로 두고 관리자에게 알린다. */
     private function _holdForReview(object $purchase, \BaseObject $result): void
     {
-        if (empty($result->data['can_retry']))
+        $isHeld = empty($result->data['can_retry']);
+        if ($isHeld)
         {
             $payData = json_decode($purchase->pay_data ?? '');
             $payData = is_object($payData) ? $payData : new \stdClass();
@@ -181,8 +182,11 @@ class PaymentService
             }
         }
         $this->_notificationService->alertManualReview((int)$purchase->purchase_srl, sprintf(
-            '이미 결제되었을 수 있지만 확인하지 못했습니다. (%s) PG사에서 실제 결제 여부를 확인해주세요. 결제되었다면 주문이 만료되기 전에 결제를 확정하거나 PG사에서 환불해주세요.',
-            $result->getMessage()
+            '이미 결제되었을 수 있지만 확인하지 못했습니다. (%s) PG사에서 실제 결제 여부를 확인해주세요. %s',
+            $result->getMessage(),
+            $isHeld
+                ? '이 주문은 자동으로 만료되지 않습니다. 결제되었다면 결제를 확정하고, 결제되지 않았다면 주문을 취소해주세요.'
+                : '결제되었다면 주문이 만료되기 전에 결제를 확정하거나 PG사에서 환불해주세요.'
         ));
     }
 

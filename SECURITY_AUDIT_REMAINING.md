@@ -1,6 +1,6 @@
 # hotopay 보안 점검 현황
 
-드라이버 분리(1단계)와 서비스 분리(2단계) 리팩토링, 이후 코드 리뷰(3단계)에서 수정한 문제와, 아직 남아 있는 취약점을 정리한 문서입니다.
+드라이버 분리(1단계)와 서비스 분리(2단계) 리팩토링, 코드 리뷰(3~4단계), 템플릿과 운영 환경 보강(5~6단계)에서 수정한 문제와, 아직 남아 있는 항목을 정리한 문서입니다.
 경로는 모두 `modules/hotopay/` 기준입니다.
 
 - 심각도: C(치명적), H(높음), M(중간). L1~L3은 특정 결제수단을 사용할 때 드러나는 잠재 취약점이며, Low는 위험도가 낮은 항목입니다.
@@ -29,10 +29,17 @@
 | M6 | 중간 | `drivers/TossBillingDriver.php` | 청구 전에 모든 정기결제 항목을 검증하고, 일부만 결제되면 이미 청구한 항목을 취소합니다. |
 | M7, L3 | 중간 / 잠재 | `drivers/TossDriver.php`, `drivers/PayPalDriver.php`, `hotopay.model.php` `changeCurrency()` | 토스 웹훅은 `paymentKey`로 다시 조회하여 확인합니다. 0, 음수, 무한대 환율은 사용하지 않습니다. |
 | M9 | 중간 | `drivers/PaypleDriver.php`, `services/PaymentService.php` `_refundPayple()` | 페이플 환불 웹훅은 주문 행을 잠그고, 검증한 뒤 주문이 바뀌지 않았는지 다시 확인합니다. |
+| H3 | 높음 | `conf/module.xml`, `tpl/purchase_list.html`, `tpl/product_list.html` | 주문 상태 변경과 상품 삭제를 POST로만 허용합니다. 링크를 POST 폼으로 바꾸어 CSRF 검사를 받습니다. |
+| H5, M8 | 높음 / 중간 | `skins/default/`, `tpl/` | 템플릿에 `autoescape`를 적용하고, 인라인 스크립트에는 `JSON_HEX_*` 옵션을 사용한 `json_encode()`로 값을 전달합니다. |
+| M2 | 중간 | `hotopay.model.php` `encryptKey()`, `decryptKey()`, `hotopay.admin.controller.php`, `hotopay.class.php`, `scripts/reencryptBillingKeys.php`, 관리자 빌링키 화면 | 빌링키를 libsodium(`sodium:`)으로 암호화하며, 변조된 값은 거부합니다. 암호화 키는 `crypto.encryption_key`에서 만듭니다. 관리자 화면에서는 키를 가리고, 직접 입력한 키도 암호화하여 저장합니다. 기존 평문 키는 스크립트로 다시 암호화할 수 있습니다. |
 | L1 | 잠재 | `drivers/IamportDriver.php` | 아임포트 웹훅의 상태 값을 믿지 않고 서버에서 조회한 결과만 사용합니다. |
 | L2 | 잠재 | `drivers/PayPalDriver.php`, `lib/Paypal/Paypal.php` | 페이팔 캡처의 상태, 금액, 통화, 주문번호를 확인합니다. |
 | Low | 낮음 | `hotopay.admin.view.php` `dispHotopayAdminPurchaseList()` | 회원 검색 결과가 없을 때 전체 주문이 표시되지 않습니다. |
 | Low | 낮음 | `services/NotificationService.php` `adminMailer()` | 관리자 메일에 들어가는 회원 이름과 상품명을 이스케이프합니다. |
+| Low | 낮음 | `tpl/pg_config.html` | PG 비밀 키를 화면에 표시하지 않으며, 빈 값으로 저장하면 기존 값을 유지합니다. |
+| Low | 낮음 | `hotopay.class.php` `_getCallbackBaseUrl()`, `lib/KakaoPay/KakaoPay.php`, `lib/Paypal/Paypal.php` | 콜백 URL을 요청의 `HTTP_HOST` 대신 사이트 기본 도메인(`Context::getDefaultUrl()`)으로 만듭니다. |
+| Low | 낮음 | `lib/HotopayLicenseValidator.php`, `lib/autoload.php` | `eval`로 실행하던 라이선스 검증 클래스를 일반 PHP 파일로 분리했습니다. 검증 결과는 이전과 같습니다. |
+| Low | 낮음 | `hotopay.model.php` `changeMessageRegisterKey()`, `services/NotificationService.php` `messageMailer()` | 구매자 메일 본문에 들어가는 상품명 등을 이스케이프합니다. SMS와 쪽지는 그대로 전송합니다. |
 | - | - | `lib/Iamport`, `lib/Paypal`, `lib/Currency` | 접속 토큰을 로그에 남기지 않고, 환율 API 통신에도 TLS 검증과 타임아웃을 적용합니다. |
 
 ### 코드 리뷰에서 발견하여 수정한 문제
@@ -51,70 +58,69 @@
 | 지급/회수 중 DB 오류를 무시함 | `services/PurchaseStateService.php` `_fulfill()`, `refundPurchase()` | 그룹, 포인트, 영수증, 구독 처리에 실패하면 전체를 되돌립니다. 다른 모듈의 트리거가 그룹이나 포인트 변경을 막은 경우도 실패로 처리합니다. |
 | 같은 DB 서버를 쓰는 사이트끼리 잠금이 겹침 | `services/PurchaseStateService.php` `buildLockName()`, `hotopay.cron.php` | 잠금 이름에 DB 이름과 테이블 접두사의 해시를 포함합니다. |
 
-## 2. 남아 있는 취약점과 조치 방법
+### DB 스키마와 운영 환경 보강
 
-아래 항목은 다음 이유로 이번 작업에서 수정하지 않았습니다.
+| 항목 | 수정 위치 | 변경 내용 |
+| --- | --- | --- |
+| DB 버전 9 | `schemas/hotopay_purchase.xml`, `hotopay.class.php` `_migratePurchaseTable()` | `pay_data`를 `text`로 바꾸고, 결제한 PG를 저장하는 `pay_pg` 컬럼을 추가하여 기존 주문도 채웁니다. `iamport_uid`는 빈 값을 NULL로 바꾸고 유니크 인덱스를 추가하여, 같은 `imp_uid`가 동시에 들어와도 한 주문만 완료됩니다. 여러 번 실행해도 안전합니다. |
+| 승인 결과를 알 수 없는 주문의 만료 | `hotopay.model.php` `updateExpiredPurchaseStatus()`, `services/PurchaseStateService.php` `expirePurchase()`, `tpl/purchase_list.html` | `approval_unknown` 주문은 자동으로 만료되지 않습니다. 관리자는 PG에서 확인한 뒤 주문 목록에서 결제를 확정하거나 "미결제 확인 후 취소"를 선택합니다. |
+| 정기결제 중복 청구 | `hotopay.cron.php`, `lib/Toss/Toss.php`, `lib/Payple/Payple.php`, `services/PurchaseStateService.php` `formatRenewalOrderId()` | 구독 번호와 결제 예정일로 만든 고정 주문번호(`HTR{구독 번호}D{예정일}`)로 청구합니다. 토스는 응답을 받지 못하면 이 번호로 실제 결제 여부를 조회합니다. 환불과 웹훅에도 같은 번호를 사용합니다. |
+| 정기결제 결과를 알 수 없는 경우 | `hotopay.cron.php` `holdSubscription()` | 타임아웃, 5xx, 읽을 수 없는 응답이면 구독을 `PENDING_RENEW`로 보류하고 관리자에게 알립니다. 구매자의 그룹은 유지하며 다시 청구하지 않습니다. 결제한 뒤 저장에 실패한 경우도 관리자에게 알립니다. |
+| 크론 중단 | `hotopay.cron.php` `renewSubscriptionWithLock()` | 교착 상태로 DB가 트랜잭션을 먼저 되돌려도 나머지 구독을 계속 처리합니다. |
 
-- JS/CSS와 인라인 스크립트가 들어 있는 템플릿은 별도 승인 없이 수정할 수 없습니다.
-- 템플릿 전체에 이스케이프를 적용하면 의도적으로 HTML을 출력하는 부분까지 화면에서 확인해야 합니다.
-- DB 스키마와 암호화 키를 바꾸려면 운영 데이터 이전이 필요합니다.
+## 2. 남아 있는 항목
 
-### H3. 관리자 GET 액션 CSRF (높음)
+### 배포할 때 할 일
 
-- 위치: `conf/module.xml:25-26`, `tpl/purchase_list.html:53`, `tpl/product_list.html:35`
-- 문제: `procHotopayAdminPurchaseStatusChange`와 `procHotopayAdminDeleteProduct`가 GET을 허용합니다. 관리자가 조작된 링크를 누르기만 해도 주문이 완료되거나 상품이 삭제될 수 있습니다.
-- 참고: 세션 쿠키가 `SameSite=Lax`이므로 다른 사이트에 있는 `<img>` 요청에는 쿠키가 전송되지 않습니다. 그러나 외부 링크 클릭 같은 최상위 GET 탐색과, 게시글에 넣은 이미지처럼 같은 사이트 안에서 발생하는 요청에는 쿠키가 전송되므로 공격할 수 있습니다.
-- 조치:
-  1. 두 템플릿의 링크를 CSRF 토큰이 포함된 POST 폼으로 바꿉니다.
-  2. 그 후 `conf/module.xml`에서 두 액션의 `method="GET|POST"`를 제거합니다. 순서가 바뀌면 관리자 버튼이 동작하지 않습니다.
+1. 배포하기 전에 `hotopay.cron.php` 크론을 중지합니다. 모듈 업데이트가 끝날 때까지 다시 실행하지 않습니다.
+   - 크론을 중지하지 못한 경우를 대비하여, DB 버전이 9보다 낮거나 `pay_pg` 컬럼이 없으면 정기결제를 청구하지 않고 로그만 남깁니다. 건너뛴 구독은 업데이트 후 다음 크론에서 갱신됩니다.
+2. DB를 백업하고, 배포 직후 관리자 화면에서 모듈 업데이트를 실행합니다. 실행하기 전에는 `pay_pg` 컬럼이 없어 새 주문을 저장할 수 없습니다. 업데이트가 끝나면 크론을 다시 시작합니다.
+3. 기존 사이트는 저장된 설정이 유지되므로 빌링키 암호화 수단이 `none`일 수 있습니다. 설정에서 libsodium을 선택한 뒤 아래 명령을 실행합니다.
 
-### H5, M8. 템플릿 XSS (높음 / 중간)
+   ```bash
+   php index.php hotopay.reencryptBillingKeys --dry-run
+   php index.php hotopay.reencryptBillingKeys
+   ```
 
-- 위치: `skins/default/`의 `order_page.html`, `cart.html`, `cart_checkout.html`, `order_list.html`, `order_failed.html`, `order_success.html`, `pay_process.html`과 `tpl/`의 `product_list.html`, `modify_product.html`, `index_cartlist.html`, `index_subscription.html` 등
-- 문제: 상품명, 옵션명, 회원 정보, 요청 값을 이스케이프하지 않고 출력합니다. 인라인 스크립트의 문자열에도 그대로 들어갑니다. 결제 실패 화면의 `code`와 `message`는 PHP에서 걸러지지만, 나머지 값은 그대로입니다.
-- 조치:
-  1. 각 템플릿에 `<config autoescape="on">`을 추가하고, HTML 출력이 필요한 변수에만 `|noescape`를 사용합니다.
-  2. 인라인 스크립트에는 `{json_encode($value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape}` 형태로 값을 전달합니다.
-  3. `modules/board/skins/aplos_v2/`처럼 별도로 만든 스킨도 함께 확인합니다.
+4. `files/config/config.php`의 `crypto.encryption_key`를 별도로 백업합니다. 이 값을 잃어버리거나 바꾸면 암호화된 빌링키를 복구할 수 없습니다.
+5. PHP 오류 로그에 `unique_iamport_uid was not created`가 있으면 중복된 `iamport_uid`를 정리하고 인덱스를 직접 추가합니다. 중복이 있으면 인덱스 생성만 건너뜁니다.
 
-### M2. 빌링키 보호 (중간)
+### 배포 후 달라지는 화면
 
-- 위치: `hotopay.class.php:127`, `hotopay.model.php` `encryptKey()`, `decryptKey()`, `skins/default/pay_process.html:146`, 관리자 빌링키 화면
-- 문제: 빌링키 암호화의 기본값이 `none`이라 DB에 평문으로 저장됩니다. 저장된 페이플 빌링키로 결제하면 `PCD_PAYER_ID`가 세션과 HTML에 노출됩니다. 관리자 화면에서도 빌링키가 가려지지 않습니다.
-- 이번에 줄인 범위: 토스 빌링키는 더 이상 복호화하여 세션에 저장하지 않습니다.
-- 조치:
-  1. libsodium 또는 KMS를 기본 암호화 방식으로 사용하고, 키는 DB 밖에 보관합니다.
-  2. 기존 빌링키를 다시 암호화하는 스크립트를 만듭니다. 평문과 암호문이 섞인 기간에도 읽을 수 있도록 접두사로 구분합니다.
-  3. 페이플의 서버 간 결제 방식을 사용할 수 있는지 확인하고, 가능하면 빌링키를 브라우저로 보내지 않습니다.
-  4. 관리자 화면에서는 마지막 몇 자리만 표시합니다.
+XSS를 막기 위해 아래 내용에 포함된 HTML은 더 이상 적용되지 않고 글자 그대로 표시됩니다. HTML을 사용하고 있었다면 일반 텍스트로 바꿔야 합니다.
 
-### Low / Info
+- 상품 주문 화면(`skins/default/order_page.html`)의 상품 설명
+- 주문 완료 화면(`skins/default/order_success.html`)의 무통장 입금 계좌 안내. 줄바꿈은 그대로 적용됩니다.
+
+### 외부 요인으로 남은 취약점
 
 | 위치 | 문제 | 조치 |
 | --- | --- | --- |
-| `tpl/pg_config.html` | PG 비밀 키를 `type="text"`로 그대로 표시 | `type="password"`로 바꾸고, 저장된 값은 표시하지 않으며, 빈 값으로 저장하면 기존 값 유지 |
-| `lib/KakaoPay/KakaoPay.php:15`, `lib/Paypal/Paypal.php:92` | 콜백 URL을 `HTTP_HOST`로 생성 | 사이트 설정의 기본 도메인(`Context::getDefaultUrl()`) 사용 |
-| `tpl/js/jquery-ui.min.js` | jQuery UI 1.12.1. 이후 버전에서 XSS 취약점이 수정됨 | 1.13.2 이상으로 교체하고 관리자 화면 확인 |
-| `hotopay.class.php` 마지막 줄 | `HotopayLicenseValidator`가 압축된 코드를 `eval`로 실행함. 정적으로 복호화하여 확인한 결과 공개키로 라이선스를 검증하는 클래스이며 백도어 징후는 없음. 다만 이 형태로는 코드 변경을 검토하거나 변조를 알아채기 어려움 | 평문 PHP 파일로 분리 |
-| `services/NotificationService.php` `messageMailer()` | 구매자 메일의 상품명은 이스케이프하지 않음. 같은 치환 함수를 SMS에서도 사용함 | `changeMessageRegisterKey()`에 HTML 여부를 구분하는 인자 추가 |
+| `skins/default/pay_process.html` | 저장된 페이플 빌링키로 결제하면 `PCD_PAYER_ID`가 세션과 HTML에 노출됩니다. 페이플 결제창 SDK가 브라우저에서 이 값을 요구합니다. | 페이플의 서버 간 결제 방식을 사용할 수 있는지 확인하고, 가능하면 전환합니다. |
+| `modules/board/skins/aplos_v2/` | 이 모듈 밖의 스킨이라 이스케이프 여부를 확인하지 않았습니다. | 상품명과 옵션명을 출력하는 부분을 확인합니다. |
+| `tpl/js/jquery-ui.min.js` | jQuery UI 1.12.1을 사용합니다. 이후 버전에서 XSS 취약점이 수정되었습니다. | 1.13.2 이상으로 교체하고 관리자 화면을 확인합니다. |
+| `lib/Currency/driver/Exchangeratehost.php` | API 키를 URL로 전달합니다. | 제공사가 지원하면 헤더로 전달하고, 키를 주기적으로 교체합니다. |
 
-### DB 스키마 권장 사항
+### 운영 시 주의 사항
 
-- `hotopay_purchase.iamport_uid`: 빈 값을 NULL로 바꾼 뒤 유니크 인덱스를 추가합니다. 현재는 조회로만 재사용을 확인하므로, 같은 `imp_uid`가 동시에 들어오는 경우를 DB에서 막지 못합니다.
-- `hotopay_purchase.pay_data`: `varchar(5000)`이라 PG 응답이 길면 저장에 실패합니다. 이 경우 상품은 지급되고 관리자에게 알림이 가지만, 자동으로 환불할 수 없습니다. `text`로 바꾸는 것을 권장합니다.
-- 결제한 PG를 저장하는 `pay_pg` 컬럼이 없어 `pay_method`로 구분합니다. 컬럼을 추가하고 기존 주문을 채우는 것을 권장합니다.
-- 토스 정기결제를 처리하는 동안 구독이 `PENDING` 상태로 저장됩니다. 관리자 구독 화면에 이 상태를 추가해야 합니다.
-
-### 운영 권장 사항
-
-- 카카오페이와 페이플은 승인 결과를 알 수 없으면 주문을 결제 대기로 유지하고 관리자에게 알립니다. 결제 만료 시간(기본 1시간)이 지나면 다른 주문처럼 만료되어 재고와 포인트가 반환되므로, 그 전에 PG에서 확인하고 결제를 확정하거나 환불해야 합니다. 결제 조회 API로 자동 대사하는 기능을 추가하는 것을 권장합니다.
-- PG에서 승인되었지만 상품 지급에 실패한 주문도 결제 대기로 남아 같은 방식으로 만료됩니다. 관리자 알림을 받으면 만료되기 전에 처리해야 합니다.
-- 정기결제 갱신(`hotopay.cron.php`)은 응답이 타임아웃되면 실제로 청구되었더라도 갱신 실패로 처리하며, 알림을 보내지 않습니다. 결제 주기별로 고정된 주문번호나 멱등키를 사용해야 합니다.
+- 카카오페이와 페이플은 결제 조회 API를 연동하지 않아, 승인 결과를 알 수 없으면 관리자가 PG에서 직접 확인해야 합니다. 조회 API로 자동 대사하는 기능을 추가하는 것을 권장합니다.
+- `PENDING_RENEW` 구독은 PG에서 알림에 적힌 주문번호를 확인한 뒤 처리합니다.
+  - 결제되었다면 다음 결제 예정일을 변경하고 상태를 `ACTIVE`로 바꿉니다.
+  - 결제되지 않았다면 상태만 `ACTIVE`로 바꿉니다. 다음 크론에서 같은 주문번호로 다시 청구합니다.
+  - 페이플이 같은 주문번호의 중복 결제를 거부하는지는 확인하지 못했습니다. 반드시 결제 여부를 먼저 확인해야 합니다.
 - 토스 최초 정기결제는 항목마다 새로운 주문번호로 청구하므로, 상태 변경 웹훅을 주문과 연결할 수 없습니다. 항목별 주문번호를 저장해야 합니다.
-- `lib/Currency/driver/Exchangeratehost.php`의 API 키는 URL 대신 헤더로 전달하고(제공사가 지원하는 경우), 주기적으로 교체합니다.
-- 관리자에게 "확인이 필요한 결제가 있습니다" 쪽지가 오면 PG 관리자 화면에서 실제 결제 여부를 확인해야 합니다. 쪽지는 크론 알림과 같이 회원 번호 4번으로 전송됩니다.
-- `REFUNDING` 상태로 남은 주문은 PG 환불 이후의 회수 처리에 실패했거나, PG와 통신하는 도중 PHP가 중단된 주문입니다. 후자는 PG에서 환불되지 않았을 수 있습니다.
-  - 관리자는 `procHotopayAdminPurchaseStatusChange`에 `status=CANCEL`로 다시 요청하여 환불을 재개할 수 있습니다. 단, `tpl/purchase_list.html:54`의 환불 버튼은 아직 `DONE`과 `APPROVED`에서만 표시됩니다. 인라인 스크립트가 있는 템플릿이라 수정하지 않았으므로, 승인을 받아 `REFUNDING`을 조건에 추가해야 합니다.
-  - 부분 환불을 재개할 때는 먼저 PG에서 환불 여부를 확인해야 합니다. 이전 요청이 이미 처리되었다면 같은 금액이 한 번 더 환불될 수 있습니다.
-  - 페이플은 이미 환불된 결제를 다시 환불하면 오류가 반환되어 `REFUNDING`으로 남을 수 있습니다. 이 경우 페이플의 환불 웹훅으로 완료됩니다.
-- 배포 전에 생성된 주문은 옵션별로 재고를 1개만 차감했지만, 배포 후 취소하거나 환불하면 주문 수량만큼 재고가 돌아옵니다. 여러 개를 주문한 기존 주문을 환불할 때는 재고를 확인해야 합니다.
+- PG에서 승인되었지만 상품 지급에 실패한 주문은 결제 대기로 남아 다른 주문처럼 만료됩니다. 관리자 알림을 받으면 만료되기 전에 처리해야 합니다.
+- `REFUNDING`으로 남은 주문은 주문 목록에서 환불을 다시 시도할 수 있습니다. 부분 환불은 같은 금액이 한 번 더 환불될 수 있으므로 먼저 PG에서 환불 여부를 확인합니다. 페이플은 이미 환불된 결제에 오류를 반환할 수 있으며, 이 경우 환불 웹훅으로 완료됩니다.
+- 재고를 1개만 차감하던 이전 버전의 주문을 환불하면 주문 수량만큼 재고가 돌아옵니다. 여러 개를 주문한 기존 주문은 재고를 확인합니다.
+- 관리자 알림 쪽지는 회원 번호 4번으로 전송됩니다.
+
+### 확인하지 못한 항목
+
+실제 PG와 브라우저가 필요한 항목입니다. 배포 전에 샌드박스에서 확인합니다.
+
+- [ ] PG별 결제, 취소, 부분 환불, 웹훅 (토스, 카카오페이, 페이팔, 페이플, 아임포트)
+- [ ] 카카오페이와 페이팔 결제 후 사이트 기본 도메인으로 돌아오는지
+- [ ] 토스와 페이플 정기결제 갱신에서 `HTR...` 주문번호를 받는지, 같은 번호로 다시 요청하면 거부하는지
+- [ ] 토스 정기결제용 시크릿 키로 주문번호 조회 API를 호출할 수 있는지
+- [ ] 관리자 화면의 주문 상태 변경, 상품 삭제, 빌링키와 구독 수정, PG 설정 저장
+- [ ] 데스크톱과 모바일에서 주문, 장바구니, 결제 화면

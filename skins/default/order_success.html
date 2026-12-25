@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="_header.html" />
 
 <section class="flex-container">
@@ -118,7 +119,7 @@
 
     <div id="s_content">
         <p id="s_title">입금 계좌</p>
-        <p id="s_value">{$n_account_html}</p>
+        <p id="s_value">{$hotopay_config->n_account_string|nl2br}</p>
     </div>
     <br>
     <div id="s_content">
@@ -248,15 +249,15 @@
     <!--@endif-->
 
     <div id="btn_layer">
-        <input type="button" id="ok_btn" cond="$pay_data->method == '카드'" onclick="window.open('{$pay_data->card->receiptUrl}')" value="영수증 보기" />
-        <input type="button" id="ok_btn" cond="$pay_data->method == '가상계좌' && isset($pay_data->cashReceipt->receiptUrl)" onclick="window.open('{$pay_data->cashReceipt->receiptUrl}')" value="영수증 보기" />
-        <input type="button" id="ok_btn" onclick="window.location = ('{$purchase_success_after_url}')" value="확인">
+        <input type="button" id="ok_btn" cond="$pay_data->method == '카드' && preg_match('#^https?://#i', $pay_data->card->receiptUrl ?? '')" onclick="window.open({json_encode($pay_data->card->receiptUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape})" value="영수증 보기" />
+        <input type="button" id="ok_btn" cond="$pay_data->method == '가상계좌' && preg_match('#^https?://#i', $pay_data->cashReceipt->receiptUrl ?? '')" onclick="window.open({json_encode($pay_data->cashReceipt->receiptUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape})" value="영수증 보기" />
+        <input type="button" id="ok_btn" onclick="window.location = ({json_encode(html_entity_decode($purchase_success_after_url ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape})" value="확인">
     </div>
 </div>
 </section>
 
 <script>
-history.pushState(null, null, '{getRequestUriByServerEnviroment()}');
+history.pushState(null, null, {json_encode(getRequestUriByServerEnviroment(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape});
 
 window.onpopstate = function(event) {
     history.go(1);
@@ -274,7 +275,7 @@ window.onpopstate = function(event) {
 <script>
 Swal.fire({
     title: '결제해주셔서 감사합니다!',
-    html: '결제를 완료하신 후에 <b>{$reward_point_str}</b> 포인트를 적립해드리겠습니다!<br>'+
+    html: '결제를 완료하신 후에 <b>' + {json_encode($reward_point_str, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape} + '</b> 포인트를 적립해드리겠습니다!<br>'+
           '앞으로도 많은 이용 부탁드립니다 😄',
     icon: 'success',
     confirmButtonText: '확인'
@@ -284,7 +285,7 @@ Swal.fire({
 <script>
 Swal.fire({
     title: '결제해주셔서 감사합니다!',
-    html: '감사의 마음을 담아 <b>{$reward_point_str}</b> 포인트를 적립해드렸습니다!<br>'+
+    html: '감사의 마음을 담아 <b>' + {json_encode($reward_point_str, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape} + '</b> 포인트를 적립해드렸습니다!<br>'+
             '앞으로도 많은 이용 부탁드립니다 😄',
     icon: 'success',
     confirmButtonText: '확인'

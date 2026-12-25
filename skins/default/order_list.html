@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="_header.html" />
 <load target="css/list.scss" />
 
@@ -35,7 +36,7 @@ $daily = array('일','월','화','수','목','금','토');
                     <td rowspan="{count($purchase->items)}" style="vertical-align:top;padding-top: 20px">
                         <span class="ht-order-id">{$order_id}</span>
                         <span class="ht-tag ht-order-status" data-status="{$purchase->pay_status}">{$oHotopayModel->payStatusCodeToString($purchase->pay_status)}</span>
-                        <!--@if(in_array($purchase->pay_status, ['WAITING_FOR_DEPOSIT', 'PENDING']))--><a href="javascript:void(0)" onclick="cancelOrder('{$order_id}')">(취소하기)</a><!--@endif-->
+                        <!--@if(in_array($purchase->pay_status, ['WAITING_FOR_DEPOSIT', 'PENDING']))--><a href="javascript:void(0)" onclick="cancelOrder({json_encode($order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape})">(취소하기)</a><!--@endif-->
                     </td>
                     <!--@endif-->
                     <td>
@@ -48,7 +49,7 @@ $daily = array('일','월','화','수','목','금','토');
                         <span class="ht-order-total">₩{number_format($item->purchase_price)}</span>
                     </td>
                     <td>
-                        <span class="ht-order-created-at">{date("Y년 m월 d일 ",$purchase->regdate).$daily[date('w',$purchase->regdate)].'요일'}<br>{date("H시 i분",$purchase->regdate)}<!--@if(!empty($purchase->receipt_url))-->&nbsp;<a href="{$purchase->receipt_url}" target="_blank">(영수증)</a><!--@endif--></span>
+                        <span class="ht-order-created-at">{date("Y년 m월 d일 ",$purchase->regdate).$daily[date('w',$purchase->regdate)].'요일'}<br>{date("H시 i분",$purchase->regdate)}<!--@if(preg_match('#^https?://#i', $purchase->receipt_url ?? ''))-->&nbsp;<a href="{$purchase->receipt_url}" target="_blank">(영수증)</a><!--@endif--></span>
                     </td>
                 </tr>
                 <!--@endforeach-->

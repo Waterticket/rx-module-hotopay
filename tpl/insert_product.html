@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="__header.html" />
 
 {@
@@ -122,7 +123,7 @@
             </table>
             <a href="javascript:void(0)" onclick="add_option()">+ 옵션 추가하기</a><br>
             <script>
-                var option_count = {$i};
+                var option_count = {(int)$i};
                 function add_option() {
                     option_count++;
                     
@@ -193,7 +194,7 @@
         <div class="x_controls">
             <label><input type="radio" name="product_buyer_group" value="0" checked="checked">&nbsp;부여 안함</label>
             <!--@foreach($groups as $group)-->
-            <label><input type="radio" name="product_buyer_group" value="{$group->group_srl}">&nbsp;{$group->title}</label>
+            <label><input type="radio" name="product_buyer_group" value="{$group->group_srl}">&nbsp;{$group->title|autolang}</label>
             <!--@endforeach-->
         </div>
     </div>

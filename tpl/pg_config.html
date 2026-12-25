@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="__header.html" />
 
 {@
@@ -52,7 +53,7 @@
 		<div class="x_control-group">
 			<label class="x_control-label" for="toss_payments_secret_key">시크릿 키</label>
 			<div class="x_controls">
-				<input type="text" name="toss_payments_secret_key" id="toss_payments_secret_key" value="{$hotopay_config->toss_payments_secret_key}" placeholder="live_sk_XXXXXXXXXXXXXXXX"><br>
+				<input type="password" name="toss_payments_secret_key" id="toss_payments_secret_key" value="" placeholder="{!empty($hotopay_config->toss_payments_secret_key) ? '이미 설정됨 (변경 시에만 입력)' : '키를 입력하세요'}" autocomplete="new-password"><br>
 			</div>
 		</div>
 
@@ -109,7 +110,7 @@
 		<div class="x_control-group toss_billing_only">
 			<label class="x_control-label" for="toss_payments_billing_secret_key">빌링용 시크릿 키</label>
 			<div class="x_controls">
-				<input type="text" name="toss_payments_billing_secret_key" id="toss_payments_billing_secret_key" value="{$hotopay_config->toss_payments_billing_secret_key}" placeholder="live_sk_XXXXXXXXXXXXXXXX"><br>
+				<input type="password" name="toss_payments_billing_secret_key" id="toss_payments_billing_secret_key" value="" placeholder="{!empty($hotopay_config->toss_payments_billing_secret_key) ? '이미 설정됨 (변경 시에만 입력)' : '키를 입력하세요'}" autocomplete="new-password"><br>
 			</div>
 		</div>
 
@@ -158,7 +159,7 @@
 		<div class="x_control-group">
 			<label class="x_control-label" for="paypal_secret_key">시크릿 키 (Secret)</label>
 			<div class="x_controls">
-				<input type="text" name="paypal_secret_key" id="paypal_secret_key" value="{$hotopay_config->paypal_secret_key}"><br>
+				<input type="password" name="paypal_secret_key" id="paypal_secret_key" value="" placeholder="{!empty($hotopay_config->paypal_secret_key) ? '이미 설정됨 (변경 시에만 입력)' : '키를 입력하세요'}" autocomplete="new-password"><br>
 			</div>
 		</div>
 	</section>
@@ -178,7 +179,7 @@
 		<div class="x_control-group">
 			<label class="x_control-label" for="kakaopay_admin_key">어드민 키 (ADMIN_KEY)</label>
 			<div class="x_controls">
-				<input type="text" name="kakaopay_admin_key" id="kakaopay_admin_key" value="{$hotopay_config->kakaopay_admin_key}"><br>
+				<input type="password" name="kakaopay_admin_key" id="kakaopay_admin_key" value="" placeholder="{!empty($hotopay_config->kakaopay_admin_key) ? '이미 설정됨 (변경 시에만 입력)' : '키를 입력하세요'}" autocomplete="new-password"><br>
 			</div>
 		</div>
 
@@ -192,7 +193,7 @@
 		<div class="x_control-group">
 			<label class="x_control-label" for="kakaopay_cid_secret_key">가맹점 코드 인증키 (cid_secret)</label>
 			<div class="x_controls">
-				<input type="text" name="kakaopay_cid_secret_key" id="kakaopay_cid_secret_key" value="{$hotopay_config->kakaopay_cid_secret_key}"><br>
+				<input type="password" name="kakaopay_cid_secret_key" id="kakaopay_cid_secret_key" value="" placeholder="{!empty($hotopay_config->kakaopay_cid_secret_key) ? '이미 설정됨 (변경 시에만 입력)' : '키를 입력하세요'}" autocomplete="new-password"><br>
 			</div>
 		</div>
 
@@ -241,7 +242,7 @@
 		<div class="x_control-group">
 			<label class="x_control-label" for="iamport_rest_api_secret">REST API Secret</label>
 			<div class="x_controls">
-				<input type="text" name="iamport_rest_api_secret" id="iamport_rest_api_secret" value="{$hotopay_config->iamport_rest_api_secret}"><br>
+				<input type="password" name="iamport_rest_api_secret" id="iamport_rest_api_secret" value="" placeholder="{!empty($hotopay_config->iamport_rest_api_secret) ? '이미 설정됨 (변경 시에만 입력)' : '키를 입력하세요'}" autocomplete="new-password"><br>
 			</div>
 		</div>
 
@@ -324,14 +325,14 @@
 		<div class="x_control-group">
 			<label class="x_control-label" for="payple_cust_key">custKey</label>
 			<div class="x_controls">
-				<input type="text" name="payple_cust_key" id="payple_cust_key" value="{$hotopay_config->payple_cust_key}" placeholder="255자리 키입니다."><br>
+				<input type="password" name="payple_cust_key" id="payple_cust_key" value="" placeholder="{!empty($hotopay_config->payple_cust_key) ? '이미 설정됨 (변경 시에만 입력)' : '키를 입력하세요'}" autocomplete="new-password"><br>
 			</div>
 		</div>
 
 		<div class="x_control-group">
 			<label class="x_control-label" for="payple_refund_key">취소 KEY (PCD_REFUND_KEY)</label>
 			<div class="x_controls">
-				<input type="text" name="payple_refund_key" id="payple_refund_key" value="{$hotopay_config->payple_refund_key}"><br>
+				<input type="password" name="payple_refund_key" id="payple_refund_key" value="" placeholder="{!empty($hotopay_config->payple_refund_key) ? '이미 설정됨 (변경 시에만 입력)' : '키를 입력하세요'}" autocomplete="new-password"><br>
 			</div>
 		</div>
 

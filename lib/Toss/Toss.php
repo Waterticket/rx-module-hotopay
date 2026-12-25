@@ -56,8 +56,13 @@ class Toss extends Hotopay {
             return $this->_setInvalidKeyResponse(new stdClass());
         }
 
+        return $this->_requestPayment(rawurlencode($paymentKey));
+    }
+
+    private function _requestPayment(string $path): object
+    {
         $ch = curl_init();
-        curl_setopt($ch, CURLOPT_URL, self::$TOSS_URL."/v1/payments/".rawurlencode($paymentKey));
+        curl_setopt($ch, CURLOPT_URL, self::$TOSS_URL."/v1/payments/".$path);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 10);
         curl_setopt($ch, CURLOPT_HTTPHEADER, array('Authorization: Basic '.$this->getAccessToken()));
@@ -270,6 +275,13 @@ class Toss extends Hotopay {
         return $response;
     }
 
+    /**
+     * 저장된 빌링키로 결제합니다.
+     *
+     * 결제되었을 수 있지만 결과를 알 수 없으면 is_unknown 변수가 true입니다.
+     *
+     * @param object $subscription pg_order_id가 있으면 주문번호로 사용하고, 응답을 받지 못했을 때 그 번호로 실제 결제 여부를 조회합니다.
+     */
     public function requestBilling(object $subscription): BaseObject
     {
         $oHotopayModel = HotopayModel::getInstance();
@@ -282,7 +294,7 @@ class Toss extends Hotopay {
 
         $customerKey = "HTMEMBER".$subscription->member_srl;
         $purchase_srl = getNextSequence();
-        $orderId = "HT".str_pad($purchase_srl, 4, "0", STR_PAD_LEFT);
+        $orderId = $subscription->pg_order_id ?? "HT".str_pad($purchase_srl, 4, "0", STR_PAD_LEFT);
         $member = MemberModel::getMemberInfoByMemberSrl($subscription->member_srl);
 
         $url = self::$TOSS_URL."/v1/billing/".rawurlencode($billingKey);
@@ -314,6 +326,21 @@ class Toss extends Hotopay {
         $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
         $output = is_string($response) ? json_decode($response) : null;
+        // 거절 응답을 정상적으로 받은 경우만 결제되지 않은 것으로 본다. 같은 주문번호가 이미 처리된 경우도 결제되었을 수 있다.
+        $is_unknown = !is_object($output) || $http_code >= 500 || in_array($http_code, array(409, 429))
+            || ($http_code < 400 && ($output->status ?? '') !== 'DONE')
+            || in_array($output->code ?? '', array('DUPLICATED_ORDER_ID', 'DUPLICATED_REQUEST', 'ALREADY_PROCESSED_PAYMENT', 'ALREADY_PROCESSING_REQUEST', 'ALREADY_COMPLETED_PAYMENT'), true);
+        if ($is_unknown && isset($subscription->pg_order_id))
+        {
+            $payment = $this->_requestPayment('orders/'.rawurlencode($orderId));
+            if ($payment->error == 0 && ($payment->data->status ?? '') === 'DONE' && ($payment->data->orderId ?? '') === $orderId
+                && ($payment->data->totalAmount ?? null) == $subscription->price)
+            {
+                $http_code = 200;
+                $output = $payment->data;
+                $is_unknown = false;
+            }
+        }
         if (!is_object($output))
         {
             $output = new stdClass();
@@ -325,6 +352,7 @@ class Toss extends Hotopay {
         $response->message = ($output->message) ?? 'success';
         $response->http_code = $http_code;
         $response->data = $output;
+        $response->add('is_unknown', $is_unknown);
 
         return $response;
     }

@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="_header.html" />
 <load target="css/list.scss" />
 
@@ -171,7 +172,7 @@
                 return;
             }
 
-            location.href = '{getUrl("","mid","hotopay","act","dispHotopayCartCheckout")}';
+            location.href = {json_encode(getNotEncodedUrl('', 'mid', 'hotopay', 'act', 'dispHotopayCartCheckout'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
         });
     });
 </script>

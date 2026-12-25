@@ -33,6 +33,29 @@ class PurchaseStateService
         return 'HT' . str_pad((string)$purchaseSrl, 4, '0', STR_PAD_LEFT);
     }
 
+    /**
+     * 정기결제 갱신에 사용할 주문번호를 만든다.
+     *
+     * 같은 구독의 같은 결제 예정일에는 항상 같은 값이므로, 다시 요청해도 PG에서 같은 주문으로 인식한다.
+     */
+    public static function formatRenewalOrderId(int $subscriptionSrl, string $estiBillingDate): string
+    {
+        return sprintf('HTR%dD%s', $subscriptionSrl, date('Ymd', strtotime($estiBillingDate)));
+    }
+
+    /** 갱신 주문번호에서 구독 번호를 추출한다. 형식이 다르면 0을 반환한다. */
+    public static function parseRenewalOrderId(string $orderId): int
+    {
+        return preg_match('/^HTR([0-9]{1,18})D[0-9]{8}$/D', $orderId, $matches) ? (int)$matches[1] : 0;
+    }
+
+    /** PG에 전달한 주문번호를 반환한다. 정기결제 갱신 주문은 extra_vars에 저장된 번호를 사용한다. */
+    public static function getPgOrderId(object $purchase): string
+    {
+        $extraVars = is_string($purchase->extra_vars ?? null) ? @unserialize($purchase->extra_vars, ['allowed_classes' => ['stdClass']]) : null;
+        return $extraVars->pg_order_id ?? self::formatOrderId((int)$purchase->purchase_srl);
+    }
+
     /** 같은 DB 서버를 사용하는 다른 사이트와 겹치지 않는 잠금 이름을 만든다. (MySQL 잠금 이름은 최대 64자) */
     public static function buildLockName(string $type, int $srl): string
     {
@@ -337,7 +360,9 @@ class PurchaseStateService
     public function expirePurchase(int $purchaseSrl, ?string $expectedStatus = null): \BaseObject
     {
         return $this->withPurchaseLock($purchaseSrl, function() use ($purchaseSrl, $expectedStatus) {
-            if ($expectedStatus !== null && $this->_findPurchase($purchaseSrl)?->pay_status !== $expectedStatus)
+            // 만료 대상을 조회한 뒤 결제 승인 결과를 알 수 없게 되었을 수 있으므로 잠근 상태에서 다시 확인한다.
+            $purchase = $this->_findPurchase($purchaseSrl);
+            if (($expectedStatus !== null && $purchase?->pay_status !== $expectedStatus) || !empty(json_decode($purchase->pay_data ?? '')->approval_unknown))
             {
                 return $this->_result(false);
             }

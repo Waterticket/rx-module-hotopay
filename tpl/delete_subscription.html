@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="__header.html" />
 <h1>Subscription Delete</h1>
 
@@ -104,7 +105,7 @@
         <label class="x_control-label" for="status">{$lang->status}</label>
         <div class="x_controls">
             <input type="hidden" name="status" id="status" value="{$subscription->status}">
-            <p>{$subscription->status}</p>
+            <p>{$subscription->status === 'PENDING' ? '결제 대기중 (PENDING)' : $subscription->status}</p>
         </div>
     </div>
 

@@ -41,8 +41,14 @@ class HotopayAdminController extends Hotopay
 		$config->hotopay_license_key = $vars->hotopay_license_key;
 
 		$config->hotopay_currency_renew_api_type = $vars->hotopay_currency_renew_api_type;
-		$config->fixer_io_api_key = $vars->fixer_io_api_key;
-		$config->exchangeratehost_api_key = $vars->exchangeratehost_api_key;
+		// 저장된 API 키는 화면에 표시하지 않으므로, 빈 값으로 제출되면 기존 값을 유지
+		foreach (array('fixer_io_api_key', 'exchangeratehost_api_key') as $secret_name)
+		{
+			if (($vars->{$secret_name} ?? '') !== '')
+			{
+				$config->{$secret_name} = $vars->{$secret_name};
+			}
+		}
 
 		$config->hotopay_billingkey_encryption = $vars->hotopay_billingkey_encryption;
 		$config->hotopay_aws_kms_arn = $vars->hotopay_aws_kms_arn;
@@ -70,28 +76,22 @@ class HotopayAdminController extends Hotopay
 		$config->toss_enabled = empty($vars->toss_enabled) ? 'N' : 'Y';
 		$config->toss_payments_list = $vars->toss_payments_list ?? array();
 		$config->toss_payments_client_key = $vars->toss_payments_client_key;
-		$config->toss_payments_secret_key = $vars->toss_payments_secret_key;
 		$config->toss_payments_install_month = $vars->toss_payments_install_month;
 		$config->toss_payments_max_install_month = $vars->toss_payments_max_install_month;
 		$config->toss_payments_widget_enabled = empty($vars->toss_payments_widget_enabled) ? 'N' : 'Y';
 		$config->toss_payments_billing_enabled = empty($vars->toss_payments_billing_enabled) ? 'N' : 'Y';
 		$config->toss_payments_billing_client_key = $vars->toss_payments_billing_client_key;
-		$config->toss_payments_billing_secret_key = $vars->toss_payments_billing_secret_key;
 
 		$config->paypal_enabled = empty($vars->paypal_enabled) ? 'N' : 'Y';
 		$config->paypal_client_key = $vars->paypal_client_key;
-		$config->paypal_secret_key = $vars->paypal_secret_key;
 
 		$config->kakaopay_enabled = empty($vars->kakaopay_enabled) ? 'N' : 'Y';
-		$config->kakaopay_admin_key = $vars->kakaopay_admin_key;
 		$config->kakaopay_cid_key = $vars->kakaopay_cid_key;
-		$config->kakaopay_cid_secret_key = $vars->kakaopay_cid_secret_key;
 		$config->kakaopay_install_month = $vars->kakaopay_install_month;
 		
 		$config->iamport_enabled = empty($vars->iamport_enabled) ? 'N' : 'Y';
 		$config->iamport_mid = $vars->iamport_mid;
 		$config->iamport_rest_api_key = $vars->iamport_rest_api_key;
-		$config->iamport_rest_api_secret = $vars->iamport_rest_api_secret;
 
 		$config->inicis_enabled = empty($vars->inicis_enabled) ? 'N' : 'Y';
 		$config->inicis_mid = $vars->inicis_mid;
@@ -101,8 +101,6 @@ class HotopayAdminController extends Hotopay
 		$config->payple_server = $vars->payple_server ?? 'demo';
 		$config->payple_list = $vars->payple_list;
 		$config->payple_cst_id = $vars->payple_cst_id;
-		$config->payple_cust_key = $vars->payple_cust_key;
-		$config->payple_refund_key = $vars->payple_refund_key;
 		$config->payple_referer_domain = preg_replace('#^[^:/.]*[:/]+#i', '', $vars->payple_referer_domain);
 		$config->payple_purchase_type = $vars->payple_purchase_type;
 		$config->payple_billing_enabled = empty($vars->payple_billing_enabled) ? 'N' : 'Y';
@@ -110,6 +108,24 @@ class HotopayAdminController extends Hotopay
 
 		$config->n_account_enabled = empty($vars->n_account_enabled) ? 'N' : 'Y';
 		$config->n_account_string = $vars->n_account_string;
+
+		// 저장된 비밀 키는 화면에 표시하지 않으므로, 빈 값으로 제출되면 기존 값을 유지
+		foreach (array(
+			'toss_payments_secret_key',
+			'toss_payments_billing_secret_key',
+			'paypal_secret_key',
+			'kakaopay_admin_key',
+			'kakaopay_cid_secret_key',
+			'iamport_rest_api_secret',
+			'payple_cust_key',
+			'payple_refund_key',
+		) as $secret_name)
+		{
+			if (($vars->{$secret_name} ?? '') !== '')
+			{
+				$config->{$secret_name} = $vars->{$secret_name};
+			}
+		}
 		
 		// 변경된 설정을 저장
 		$output = $this->setConfig($config);
@@ -315,6 +331,17 @@ class HotopayAdminController extends Hotopay
 		if(strcmp($status, "DONE") === 0)
 		{
 			$output = $oHotopayController->_ActivePurchase($purchase_srl, $purchase_data->member_srl);
+		}
+		else if(strcmp($status, "CANCEL_UNPAID") === 0)
+		{
+			// 승인 결과를 알 수 없어 자동으로 만료되지 않는 주문을, 관리자가 PG에서 미결제를 확인한 뒤 종료
+			// 결제 대기와 입금 대기 주문만 취소하며, 그 사이 결제된 주문이라도 PG에 환불을 요청하지 않음
+			$oStateService = new \Rhymix\Modules\Hotopay\Services\PurchaseStateService();
+			$output = $oStateService->withPurchaseLock((int)$purchase_data->purchase_srl, fn() => $oStateService->failOrCancelPurchase((int)$purchase_data->purchase_srl, 'CANCELED'));
+			if ($output->toBool() && !$output->get('changed'))
+			{
+				return $this->createObject(-1, '이미 처리된 주문이라 취소하지 않았습니다. 주문 상태를 다시 확인해주세요.');
+			}
 		}
 		else if(strcmp($status, "CANCEL") === 0)
 		{
@@ -713,6 +740,22 @@ class HotopayAdminController extends Hotopay
         $this->setRedirectUrl(getNotEncodedUrl('', 'module', 'admin', 'act', 'dispHotopayAdminSubscriptionIndex'));
     }
 
+    /**
+     * 관리자가 입력한 빌링키를 모듈 설정에 따라 암호화하고, 필요하면 key_hash를 계산합니다.
+     *
+     * 이미 암호화된 값(none:, sodium:, awskms:)을 입력하면 복호화한 뒤 다시 암호화하며, 복호화할 수 없는 값이면 예외가 발생합니다.
+     */
+    private function _encryptBillingKey(object $args, bool $is_hash_needed): void
+    {
+        $oHotopayModel = HotopayModel::getInstance();
+        $raw_key = preg_match('/^(none|sodium|awskms):/', $args->key) ? $oHotopayModel->decryptKey($args->key) : (string)$args->key;
+        $args->key = $oHotopayModel->encryptKey($raw_key);
+        if ($is_hash_needed)
+        {
+            $args->key_hash = strtoupper(hash('sha256', ($args->member_srl ?? '') . $raw_key));
+        }
+    }
+
     public function procHotopayAdminInsertBillingKey() 
     {
         // 현재 설정 상태 불러오기
@@ -730,6 +773,10 @@ class HotopayAdminController extends Hotopay
         if(!empty($vars->alias) || ($vars->alias === 0)) $args->alias = $vars->alias;
         if(!empty($vars->number) || ($vars->number === 0)) $args->number = $vars->number;
         if(!empty($vars->regdate) || ($vars->regdate === 0)) $args->regdate = $vars->regdate;
+        if (isset($args->key))
+        {
+            $this->_encryptBillingKey($args, empty($args->key_hash));
+        }
         HotopayModel::insertBillingKey($args);
 
         $this->setMessage('success_registed');
@@ -747,12 +794,20 @@ class HotopayAdminController extends Hotopay
         if(!empty($vars->member_srl) || ($vars->member_srl === 0)) $args->member_srl = $vars->member_srl;
         if(!empty($vars->pg) || ($vars->pg === 0)) $args->pg = $vars->pg;
         if(!empty($vars->type) || ($vars->type === 0)) $args->type = $vars->type;
+        // 빈 값이면 key를 전달하지 않아 저장된 키를 유지 (updateBillingKey 쿼리는 전달되지 않은 컬럼을 변경하지 않음)
         if(!empty($vars->key) || ($vars->key === 0)) $args->key = $vars->key;
         if(!empty($vars->key_hash) || ($vars->key_hash === 0)) $args->key_hash = $vars->key_hash;
         if(!empty($vars->payment_type) || ($vars->payment_type === 0)) $args->payment_type = $vars->payment_type;
         if(!empty($vars->alias) || ($vars->alias === 0)) $args->alias = $vars->alias;
         if(!empty($vars->number) || ($vars->number === 0)) $args->number = $vars->number;
         if(!empty($vars->regdate) || ($vars->regdate === 0)) $args->regdate = $vars->regdate;
+        if (isset($args->key))
+        {
+            // 페이플의 key_hash는 빌링키로 만들므로 다시 계산하고, 카드번호로 만드는 토스의 key_hash는 유지
+            $billing_key = HotopayModel::getBillingKey((int)$vars->key_idx);
+            $args->member_srl ??= $billing_key->member_srl ?? 0;
+            $this->_encryptBillingKey($args, ($args->pg ?? $billing_key->pg ?? '') === 'payple');
+        }
         HotopayModel::updateBillingKey($args);
 
         $this->setMessage('success_updated');

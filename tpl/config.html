@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="__header.html" />
 
 <form class="x_form-horizontal" action="./" method="post" id="hotopay">
@@ -80,7 +81,7 @@
 						<select name="associate_group_srl" id="associate_group_srl">
 							<option value="0">선택 안함</option>
 							<!--@foreach($groups as $group)-->
-							<option value="{$group->group_srl}" selected="selected"|cond="$group->group_srl == $hotopay_config->associate_group_srl">{$group->title}<!--@if($group->is_default === 'Y')--> (기본 그룹)<!--@endif--><!--@if($group->is_admin === 'Y')--> (관리자 그룹)<!--@endif--></option>
+							<option value="{$group->group_srl}" selected="selected"|cond="$group->group_srl == $hotopay_config->associate_group_srl">{$group->title|autolang}<!--@if($group->is_default === 'Y')--> (기본 그룹)<!--@endif--><!--@if($group->is_admin === 'Y')--> (관리자 그룹)<!--@endif--></option>
 							<!--@endforeach-->
 						</select>
 					</div>
@@ -89,7 +90,7 @@
 						<select name="regular_group_srl" id="regular_group_srl">
 							<option value="0">선택 안함</option>
 							<!--@foreach($groups as $group)-->
-							<option value="{$group->group_srl}" selected="selected"|cond="$group->group_srl == $hotopay_config->regular_group_srl">{$group->title}<!--@if($group->is_default === 'Y')--> (기본 그룹)<!--@endif--><!--@if($group->is_admin === 'Y')--> (관리자 그룹)<!--@endif--></option>
+							<option value="{$group->group_srl}" selected="selected"|cond="$group->group_srl == $hotopay_config->regular_group_srl">{$group->title|autolang}<!--@if($group->is_default === 'Y')--> (기본 그룹)<!--@endif--><!--@if($group->is_admin === 'Y')--> (관리자 그룹)<!--@endif--></option>
 							<!--@endforeach-->
 						</select>
 					</div>
@@ -149,7 +150,7 @@
 					<a href="https://potatosoft.kr/store/11330" target="_blank">Pro 라이선스 구매</a>
 				</p>
 				<!--@else-->
-				<p>{$isLicenseValid ? '<span style="color: green">PRO 플랜 사용중</span>' : '<span style="color: red">유효하지 않은 라이선스입니다. 오타나 기한이 유효한지 확인해주세요. <a href="https://potatosoft.kr/notice/11348" target="_blank">문의하기</a></span>'}</p>
+				<p>{$isLicenseValid ? '<span style="color: green">PRO 플랜 사용중</span>' : '<span style="color: red">유효하지 않은 라이선스입니다. 오타나 기한이 유효한지 확인해주세요. <a href="https://potatosoft.kr/notice/11348" target="_blank">문의하기</a></span>'|noescape}</p>
 				<!--@endif-->
 			</div>
 		</div>
@@ -189,7 +190,7 @@
 					<!--@foreach($mid_list as $mid => $item)-->
 						<label cond="in_array(strtolower($item->module),$allowModule)">
 							<input type="checkbox" value="{$item->module_srl}" name="board_module_srl[]" checked="checked"|cond="is_array($hotopay_config->board_module_srl) && in_array($item->module_srl, $hotopay_config->board_module_srl)" />
-							<strong>{$item->browser_title}</strong> ({$item->mid} / {strtoupper($item->module)})
+							<strong>{$item->browser_title|autolang}</strong> ({$item->mid} / {strtoupper($item->module)})
 						</label>
 					<!--@endforeach-->
 				</fieldset>
@@ -235,7 +236,7 @@
 		<div class="x_control-group currency_fixer_io">
 			<label class="x_control-label" for="fixer_io_api_key">Fixer.io API Key</label>
 			<div class="x_controls">
-				<input type="text" name="fixer_io_api_key" id="fixer_io_api_key" value="{$hotopay_config->fixer_io_api_key}"><br>
+				<input type="password" name="fixer_io_api_key" id="fixer_io_api_key" value="" placeholder="{!empty($hotopay_config->fixer_io_api_key) ? '이미 설정됨 (변경 시에만 입력)' : '키를 입력하세요'}" autocomplete="new-password"><br>
 				<p class="x_help-block">환율 정보를 받아오기 위해 Fixer.io에서 발급한 key를 입력해주세요.</p>
 			</div>
 		</div>
@@ -243,7 +244,7 @@
 		<div class="x_control-group currency_exchangeratehost_api_key">
 			<label class="x_control-label" for="exchangeratehost_api_key">Exchangerate.host API Key</label>
 			<div class="x_controls">
-				<input type="text" name="exchangeratehost_api_key" id="exchangeratehost_api_key" value="{$hotopay_config->exchangeratehost_api_key}"><br>
+				<input type="password" name="exchangeratehost_api_key" id="exchangeratehost_api_key" value="" placeholder="{!empty($hotopay_config->exchangeratehost_api_key) ? '이미 설정됨 (변경 시에만 입력)' : '키를 입력하세요'}" autocomplete="new-password"><br>
 				<p class="x_help-block">환율 정보를 받아오기 위해 Exchangerate.host에서 발급한 key를 입력해주세요.</p>
 			</div>
 		</div>
@@ -256,6 +257,7 @@
 			<div class="x_controls">
 				<select name="hotopay_billingkey_encryption" id="hotopay_billingkey_encryption">
 					<option value="none" selected="selected"|cond="$hotopay_config->hotopay_billingkey_encryption == 'none'">설정 안함</option>
+					<option value="sodium" selected="selected"|cond="$hotopay_config->hotopay_billingkey_encryption == 'sodium'">libsodium (권장)</option>
 					<option value="awskms" selected="selected"|cond="$hotopay_config->hotopay_billingkey_encryption == 'awskms'">AWS KMS (enckey 모듈 필요)</option>
 				</select>
 			</div>

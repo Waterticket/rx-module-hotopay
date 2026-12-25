@@ -12,7 +12,7 @@ class KakaoPay extends Hotopay {
     public function createOrder($order, $order_srl, $member_user_id = 'hotopay_user')
     {
         $config = $this->getConfig();
-        $http_host = getenv('HTTP_HOST');
+        $base_url = $this->_getCallbackBaseUrl();
         $purchase_data = json_decode($order->products);
         $order_id = 'HT'.str_pad($order_srl, 4, "0", STR_PAD_LEFT);
 
@@ -30,9 +30,9 @@ class KakaoPay extends Hotopay {
             "quantity" => 1,
             "total_amount" => $order->product_purchase_price,
             "tax_free_amount" => 0,
-            "approval_url" => "https://{$http_host}/hotopay/payStatus/kakaopay/success/{$order_id}",
-            "cancel_url" => "https://{$http_host}/hotopay/payStatus/kakaopay/cancel/{$order_id}",
-            "fail_url" => "https://{$http_host}/hotopay/payStatus/kakaopay/fail/{$order_id}",
+            "approval_url" => "{$base_url}/hotopay/payStatus/kakaopay/success/{$order_id}",
+            "cancel_url" => "{$base_url}/hotopay/payStatus/kakaopay/cancel/{$order_id}",
+            "fail_url" => "{$base_url}/hotopay/payStatus/kakaopay/fail/{$order_id}",
         );
         
         if($config->kakaopay_install_month >= 0)

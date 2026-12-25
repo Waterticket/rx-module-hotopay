@@ -22,8 +22,8 @@
 		<action name="procHotopayAdminModifyProduct" type="controller" />
 		<action name="procHotopayAdminInsertPurchase" type="controller" />
 		<action name="procHotopayAdminInsertNotification" type="controller" />
-		<action name="procHotopayAdminPurchaseStatusChange" type="controller" method="GET|POST" />
-		<action name="procHotopayAdminDeleteProduct" type="controller" method="GET|POST" />
+		<action name="procHotopayAdminPurchaseStatusChange" type="controller" />
+		<action name="procHotopayAdminDeleteProduct" type="controller" />
 
 		<action name="dispHotopayAdminSubscriptionIndex" type="view" />
 		<action name="dispHotopayAdminInsertSubscription" type="view" />

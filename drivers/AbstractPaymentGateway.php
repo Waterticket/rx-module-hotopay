@@ -3,6 +3,7 @@
 namespace Rhymix\Modules\Hotopay\Drivers;
 
 use HotopayModel;
+use Rhymix\Modules\Hotopay\Services\PurchaseStateService;
 
 /**
  * PG 드라이버 공통 기능
@@ -56,7 +57,7 @@ abstract class AbstractPaymentGateway implements PaymentGatewayInterface
     /** 주문번호가 문자열로 존재하고 주문과 정확히 일치하는지 확인한다. */
     protected function isOrderId(mixed $orderId, object $purchase): bool
     {
-        return $orderId === $this->formatOrderId((int)$purchase->purchase_srl);
+        return $orderId === PurchaseStateService::getPgOrderId($purchase);
     }
 
     /** 승인을 진행할 수 없는 주문이면 오류를, 진행할 수 있으면 null을 반환한다. */
@@ -86,6 +87,17 @@ abstract class AbstractPaymentGateway implements PaymentGatewayInterface
 
     protected function findPurchase(mixed $orderId): ?object
     {
+        $subscriptionSrl = is_string($orderId) ? PurchaseStateService::parseRenewalOrderId($orderId) : 0;
+        if ($subscriptionSrl)
+        {
+            // 갱신에 실패한 주문에는 PG 주문번호를 저장하지 않으므로 결제된 주문만 일치한다.
+            $stmt = \DB::getInstance()->query('SELECT purchase_srl FROM hotopay_purchase_item WHERE subscription_srl = ? ORDER BY purchase_srl DESC', [$subscriptionSrl]);
+            return array_find(
+                array_map(fn($srl) => HotopayModel::getPurchase($srl), array_column($stmt->fetchAll(\PDO::FETCH_ASSOC), 'purchase_srl')),
+                fn($purchase) => !empty($purchase->purchase_srl) && $this->isOrderId($orderId, $purchase)
+            );
+        }
+
         $purchaseSrl = is_string($orderId) ? $this->parsePurchaseSrl($orderId) : 0;
         $purchase = $purchaseSrl ? HotopayModel::getPurchase($purchaseSrl) : null;
         return empty($purchase->purchase_srl) || !$this->isOrderId($orderId, $purchase) ? null : $purchase;

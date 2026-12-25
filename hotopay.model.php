@@ -310,12 +310,18 @@ class HotopayModel extends Hotopay
         return $result;
     }
 
-    public function changeMessageRegisterKey($string, $purchase = null)
+    /**
+     * 알림 문구의 치환자를 주문 정보로 바꾼다.
+     *
+     * @param bool $escapeHtml HTML로 전송하는 문구이면 true. 주문확인링크는 직접 만든 HTML이므로 이스케이프하지 않는다.
+     */
+    public function changeMessageRegisterKey($string, $purchase = null, bool $escapeHtml = false)
     {
         $config = $this->getConfig();
         if($purchase == null) $purchase = new stdClass();
-        $pay_data = json_decode($purchase->pay_data);
+        $pay_data = json_decode($purchase->pay_data ?? '');
         $account = '';
+        $escape = fn($val) => $escapeHtml ? htmlspecialchars((string)$val, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : $val;
 
         if(isset($pay_data->virtualAccount->accountNumber))
             $account = $pay_data->virtualAccount->bank.' '.$pay_data->virtualAccount->accountNumber;
@@ -331,12 +337,12 @@ class HotopayModel extends Hotopay
             $account = $pay_data->vbank_name.' '.$pay_data->vbank_num.' '.$pay_data->vbank_holder;
         }
 
-        $string = str_replace("[쇼핑몰명]", $config->shop_name, $string);
-        $string = str_replace("[상품명]", mb_substr($purchase->title, 0, 50), $string);
+        $string = str_replace("[쇼핑몰명]", $escape($config->shop_name), $string);
+        $string = str_replace("[상품명]", $escape(mb_substr($purchase->title, 0, 50)), $string);
         $string = str_replace("[주문확인링크]", '<a href="'.mb_substr(Context::getDefaultUrl(),0,-1).getUrl("","mid","hotopay","act","dispHotopayOrderList").'" target="_blank" title="주문 확인하기">[주문 확인하기]</a>', $string);
-        $string = str_replace("[계좌번호]", $account, $string);
-        $string = str_replace("[주문금액]", number_format($purchase->product_purchase_price), $string);
-        $string = str_replace("[주문번호]", 'HT'.$purchase->purchase_srl, $string);
+        $string = str_replace("[계좌번호]", $escape($account), $string);
+        $string = str_replace("[주문금액]", $escape(number_format($purchase->product_purchase_price)), $string);
+        $string = str_replace("[주문번호]", $escape('HT'.$purchase->purchase_srl), $string);
 
         return $string;
     }
@@ -668,6 +674,11 @@ class HotopayModel extends Hotopay
             }
             foreach ($output->data as $purchase_data)
             {
+                // 이미 결제되었을 수 있는 주문은 관리자가 PG에서 확인할 때까지 재고와 포인트를 반환하지 않는다.
+                if (!empty(json_decode($purchase_data->pay_data ?? '')->approval_unknown))
+                {
+                    continue;
+                }
                 if ($pay_status === 'PENDING' || self::_getDepositDeadline($purchase_data, $expire_seconds) < $now)
                 {
                     $expired_purchases[] = $purchase_data;
@@ -1032,31 +1043,73 @@ class HotopayModel extends Hotopay
         return new BaseObject();
     }
 
-    public function encryptKey(string $key): string
+    /** 사이트 암호화 키에서 빌링키 전용 키를 만든다. */
+    private function _getBillingKeySecret(): string
+    {
+        $master_key = config('crypto.encryption_key');
+        if (empty($master_key) || !extension_loaded('sodium'))
+        {
+            throw new \RuntimeException('빌링키를 암호화하려면 sodium 확장 모듈과 사이트 암호화 키(crypto.encryption_key)가 필요합니다.');
+        }
+
+        return hash_hmac('sha256', 'hotopay:billing_key:v1', $master_key, true);
+    }
+
+    /**
+     * 빌링키를 암호화하고 암호화 방식을 접두사로 붙인다.
+     *
+     * @param ?string $mode none, sodium, awskms 중 하나. null이면 모듈 설정을 따른다.
+     */
+    public function encryptKey(#[\SensitiveParameter] string $key, ?string $mode = null): string
     {
         $config = $this->getConfig();
-        switch($config->hotopay_billingkey_encryption)
+        $mode ??= $config->hotopay_billingkey_encryption;
+        switch($mode)
         {
             case 'none':
                 return sprintf("none:%s", $key);
 
+            case 'sodium':
+                $secret = $this->_getBillingKeySecret();
+                $nonce = random_bytes(SODIUM_CRYPTO_SECRETBOX_NONCEBYTES);
+                return 'sodium:' . base64_encode($nonce . sodium_crypto_secretbox($key, $nonce, $secret));
+
             case 'awskms':
                 return sprintf("awskms:%s", \Rhymix\Modules\Keyenc\Models\AWSKMS::EncryptShort($config->hotopay_aws_kms_arn, $key));
+
+            default:
+                throw new \RuntimeException('지원하지 않는 빌링키 암호화 방식입니다.');
         }
     }
 
-    public function decryptKey(string $key): string
+    public function decryptKey(#[\SensitiveParameter] string $key): string
     {
         $config = $this->getConfig();
 
-        $part = explode(':', $key);
-        switch($part[0])
+        // 키에 콜론이 포함될 수 있으므로 접두사만 분리한다.
+        $part = explode(':', $key, 2);
+        switch(isset($part[1]) ? $part[0] : '')
         {
             case 'none':
                 return $part[1];
 
+            case 'sodium':
+                $secret = $this->_getBillingKeySecret();
+                $data = base64_decode($part[1], true);
+                $decrypted = $data !== false && strlen($data) >= SODIUM_CRYPTO_SECRETBOX_NONCEBYTES + SODIUM_CRYPTO_SECRETBOX_MACBYTES
+                    ? sodium_crypto_secretbox_open(substr($data, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), substr($data, 0, SODIUM_CRYPTO_SECRETBOX_NONCEBYTES), $secret)
+                    : false;
+                if ($decrypted === false)
+                {
+                    throw new \RuntimeException('빌링키를 복호화할 수 없습니다. 데이터가 손상되었거나 사이트 암호화 키가 변경되었습니다.');
+                }
+                return $decrypted;
+
             case 'awskms':
                 return \Rhymix\Modules\Keyenc\Models\AWSKMS::DecryptShort($config->hotopay_aws_kms_arn, $part[1]);
+
+            default:
+                throw new \RuntimeException('저장된 빌링키의 암호화 방식을 알 수 없습니다.');
         }
     }
 

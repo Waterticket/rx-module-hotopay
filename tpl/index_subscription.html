@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="__header.html" />
 
 <h1>정기결제 목록</h1>
@@ -50,7 +51,7 @@
             <td class="nowr">{(($val->register_date > 0) ? date("Y-m-d H:i:s", strtotime($val->register_date)) : "-")}</td>
             <td class="nowr">{(($val->last_billing_date > 0) ? date("Y-m-d H:i:s", strtotime($val->last_billing_date)) : "-")}</td>
             <td class="nowr">{(($val->esti_billing_date > 0) ? date("Y-m-d H:i:s", strtotime($val->esti_billing_date)) : "-")}</td>
-            <td class="nowr">{$val->status}</td>
+            <td class="nowr">{$val->status === 'PENDING' ? '결제 대기중 (PENDING)' : $val->status}</td>
             <td class="nowr"><a href="{getUrl('act','dispHotopayAdminUpdateSubscription','subscription_srl',$val->subscription_srl)}" title="{$lang->cmd_setup}">{$lang->cmd_setup}</a></td>
             <td class="nowr"><a href="{getUrl('act','dispHotopayAdminDeleteSubscription','subscription_srl',$val->subscription_srl)}" title="{$lang->cmd_delete}">{$lang->cmd_delete}</a></td>
         </tr>

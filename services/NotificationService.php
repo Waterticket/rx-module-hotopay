@@ -99,7 +99,7 @@ class NotificationService
         $config = $model->getConfig();
         $prefix = self::CONFIG_PREFIXES[$status];
         $methods = $config->{$prefix . 'method'} ?? [];
-        $render = fn(string $name) => $model->changeMessageRegisterKey($config->{$prefix . 'message_' . $name}, $purchase);
+        $render = fn(string $name, bool $escapeHtml = false) => $model->changeMessageRegisterKey($config->{$prefix . 'message_' . $name}, $purchase, $escapeHtml);
 
         if (in_array(1, $methods))
         {
@@ -109,7 +109,7 @@ class NotificationService
         if (in_array(2, $methods))
         {
             // 메일 알림
-            $this->sendMail($purchase->member_srl, $render('mail_title'), $render('mail'));
+            $this->sendMail($purchase->member_srl, $render('mail_title'), $render('mail', true));
         }
         if (in_array(3, $methods))
         {

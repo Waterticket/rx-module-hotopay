@@ -1,3 +1,4 @@
+<config autoescape="on" />
 <include target="__header.html" />
 
 <h1>BillingKey Update</h1>
@@ -44,7 +45,8 @@
     <div class="x_control-group">
         <label class="x_control-label" for="key">{$lang->key}</label>
         <div class="x_controls">
-            <input type="text" name="key" id="key" value="{$billingkey->key}">
+            <input type="password" name="key" id="key" value="" placeholder="저장된 키 유지 (변경 시에만 입력)" autocomplete="new-password">
+            <p class="x_help-block">현재 키: {strlen($billingkey->key ?? '') > 12 ? '****' . substr($billingkey->key, -4) : (empty($billingkey->key) ? '-' : '설정됨')}</p>
         </div>
     </div>
 

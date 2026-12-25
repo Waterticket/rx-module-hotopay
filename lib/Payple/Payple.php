@@ -79,7 +79,7 @@ class Payple extends Hotopay {
             'PCD_PAY_TYPE' => substr($purchase->pay_method, 6),
             'PCD_DATE_TYPE' => 'PAY_DATE', 'PCD_LIMIT' => 1000,
         ];
-        $oid = 'HT'.str_pad($purchase->purchase_srl, 4, '0', STR_PAD_LEFT);
+        $oid = \Rhymix\Modules\Hotopay\Services\PurchaseStateService::getPgOrderId($purchase);
         $seen = [];
         for ($page = 0; $page < 20; $page++)
         {
@@ -262,7 +262,6 @@ class Payple extends Hotopay {
     {
         $config = $this->getConfig();
         $http_host = $_SERVER['HTTP_HOST'];
-        $order_id = 'HT'.str_pad($purchase_srl, 4, "0", STR_PAD_LEFT);
 
         if (empty($config->payple_referer_domain))
         {
@@ -276,6 +275,7 @@ class Payple extends Hotopay {
 
         $oHotopayModel = HotopayModel::getInstance();
         $purchase = $oHotopayModel->getPurchase($purchase_srl);
+        $order_id = \Rhymix\Modules\Hotopay\Services\PurchaseStateService::getPgOrderId($purchase);
         if ($cancel_amount == -1)
         {
             $cancel_amount = $purchase->product_purchase_price;
@@ -341,16 +341,25 @@ class Payple extends Hotopay {
         return $cancel_obj;
     }
 
+    /**
+     * 저장된 빌링키로 결제합니다.
+     *
+     * 실패하면 결제되었을 수 있는 경우 is_unknown, 결제를 요청하기 전에 실패한 경우 is_not_requested 변수가 true입니다.
+     *
+     * @param object $subscription pg_order_id가 있으면 주문번호로 사용합니다.
+     */
     public function requestBilling(object $subscription): object
     {
         $config = $this->getConfig();
+        $billing_key = HotopayModel::getInstance()->decryptKey($subscription->billing_key);
         $auth_data = $this->getPartnerAuth(false, $subscription->payment_type);
         if ($auth_data->error != 0)
         {
-            return new BaseObject(-1, $auth_data->message);
+            $error = new BaseObject(-1, $auth_data->message === 'success' ? '페이플 인증에 실패했습니다.' : $auth_data->message);
+            $error->add('is_not_requested', true);
+            return $error;
         }
 
-        $oHotopayModel = HotopayModel::getInstance();
         $auth_data = $auth_data->data;
         $cst_id = $auth_data->cst_id;
         $custKey = $auth_data->custKey;
@@ -369,11 +378,11 @@ class Payple extends Hotopay {
             "PCD_CUST_KEY" => $custKey,
             "PCD_AUTH_KEY" => $AuthKey,
             "PCD_PAY_TYPE" => $subscription->payment_type,
-            "PCD_PAYER_ID" => $oHotopayModel->decryptKey($subscription->billing_key), // 빌링키
+            "PCD_PAYER_ID" => $billing_key, // 빌링키
             "PCD_PAY_GOODS" => $subscription->item_name,
             "PCD_SIMPLE_FLAG" => 'Y',
             "PCD_PAY_TOTAL" => $subscription->price,
-            "PCD_PAY_OID" => "HT".str_pad($purchase_srl, 4, "0", STR_PAD_LEFT),
+            "PCD_PAY_OID" => $subscription->pg_order_id ?? "HT".str_pad($purchase_srl, 4, "0", STR_PAD_LEFT),
             "PCD_PAYER_NO" => $subscription->member_srl,
             "PCD_PAYER_NAME" => $subscription->nick_name,
             "PCD_PAYER_HP" => $subscription->phone_number,
@@ -396,16 +405,20 @@ class Payple extends Hotopay {
         $response_json = curl_exec($ch);
         $http_code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
-        $output = json_decode($response_json);
+        $output = is_string($response_json) ? json_decode($response_json) : null;
         $is_success = $http_code == 200 && is_object($output) && ($output->PCD_PAY_RST ?? '') == "success" && in_array($output->PCD_PAY_CODE ?? '', ['SPCD0000', 'SPAY0000'], true);
         if(!$is_success)
         {
-            return new BaseObject(-1, $output->PCD_PAY_MSG ?? 'Payple request failed.');
+            // 거절 응답을 정상적으로 받은 경우만 결제되지 않은 것으로 본다.
+            $is_declined = is_object($output) && $http_code < 500 && ($output->PCD_PAY_RST ?? 'success') !== 'success';
+            $error = new BaseObject(-1, $output->PCD_PAY_MSG ?? 'Payple request failed.');
+            $error->add('is_unknown', !$is_declined);
+            return $error;
         }
 
         $output->purchase_srl = $purchase_srl;
 
-        $billing_obj = new stdClass();
+        $billing_obj = new BaseObject();
         $billing_obj->error = $is_success ? 0 : -1;
         $billing_obj->message = $output->PCD_PAY_MSG;
         $billing_obj->data = $output;
