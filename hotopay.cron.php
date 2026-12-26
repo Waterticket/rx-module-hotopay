@@ -18,6 +18,8 @@ class HotopayCronJob extends Hotopay {
     public function __construct()
     {
         parent::__construct();
+        // getInstance()를 거치지 않고 만들면 비어 있어 setConfig()가 설정을 저장하지 못한다.
+        $this->module = 'hotopay';
         $this->config = $this->getConfig();
         $this->oDB = DB::getInstance();
         $this->oHotopayModel = HotopayModel::getInstance();
@@ -250,12 +252,12 @@ class HotopayCronJob extends Hotopay {
             $stmt = $this->oDB->query(
                 "SELECT subscription.*, billing_key.pg AS pg, billing_key.key AS billing_key, billing_key.payment_type AS payment_type,
                         product.product_name AS product_name, product.product_status AS product_status, product.product_buyer_group AS buyer_group,
-                        option.title AS option_name, option.stock AS option_stock, option.billing_infinity_stock AS option_billing_infinity_stock, option.price * subscription.quantity AS original_price,
+                        product_option.title AS option_name, product_option.stock AS option_stock, product_option.billing_infinity_stock AS option_billing_infinity_stock, product_option.price * subscription.quantity AS original_price,
                         member.nick_name AS nick_name, member.email_address AS email_address, member.phone_number AS phone_number
                  FROM hotopay_subscription AS subscription
                  LEFT JOIN hotopay_billing_key AS billing_key ON subscription.billing_key_idx = billing_key.key_idx
                  LEFT JOIN hotopay_product AS product ON subscription.product_srl = product.product_srl
-                 LEFT JOIN hotopay_product_option AS option ON subscription.option_srl = option.option_srl
+                 LEFT JOIN hotopay_product_option AS product_option ON subscription.option_srl = product_option.option_srl
                  LEFT JOIN member AS member ON subscription.member_srl = member.member_srl
                  WHERE subscription.subscription_srl = ? AND subscription.esti_billing_date <= CURRENT_TIMESTAMP AND subscription.status = 'ACTIVE'",
                 [$subscription_srl]

@@ -214,7 +214,7 @@ class HotopayView extends Hotopay
 
 		Context::set('pay_data', (object)$pay_data);
 
-		if(strcmp($pay_data->method, "n_account") === 0)
+		if(strcmp($pay_data->method ?? '', "n_account") === 0)
 		{
 			$n_account_html = nl2br($config->n_account_string);
 			Context::set('n_account_html', $n_account_html);

@@ -1,0 +1,92 @@
+name: Test
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.4', '8.5']
+
+    name: PHP ${{ matrix.php }}
+
+    services:
+      mysql:
+        image: mysql:8.0
+        ports: ['3306:3306']
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: rhymix_test
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=30
+      memcached:
+        image: memcached:1.6
+        ports: ['11211:11211']
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          path: hotopay
+          persist-credentials: false
+
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: pdo_mysql, mysqli, mbstring, gd, xml, zip, curl, intl, sodium, memcached
+          coverage: none
+
+      # 이 모듈은 단독으로 실행되지 않으므로, 라이믹스를 받아 그 안에 넣는다.
+      - name: Install into Rhymix
+        run: |
+          git clone --depth 1 https://github.com/rhymix/rhymix.git rhymix
+          mv hotopay rhymix/modules/hotopay
+
+      - name: Wait for MySQL
+        id: wait_mysql
+        run: |
+          for i in $(seq 1 60); do
+            mysqladmin ping -h 127.0.0.1 -P 3306 -uroot -proot --silent && exit 0
+            sleep 2
+          done
+          echo "MySQL is not ready"
+          exit 1
+
+      # 같은 설치본에서 캐시 설정만 바꿔 두 번 실행한다. 캐시를 끈 쪽이 라이믹스의 기본 상태다.
+      - name: Test (cache off)
+        working-directory: rhymix
+        env:
+          HP_CACHE: 'off'
+          HP_DB_HOST: '127.0.0.1'
+          HP_DB_PORT: '3306'
+          HP_DB_USER: 'root'
+          HP_DB_PASS: 'root'
+          HP_DB_NAME: 'rhymix_test'
+          HP_DB_PREFIX: 'rx_'
+        run: bash modules/hotopay/tests/ci.sh
+
+      # 앞의 테스트가 실패해도 실행하여, 캐시 설정에 따라 결과가 다른지 한 번에 확인한다.
+      - name: Test (memcached)
+        if: ${{ !cancelled() && steps.wait_mysql.outcome == 'success' }}
+        working-directory: rhymix
+        env:
+          HP_CACHE: 'memcached'
+          HP_CACHE_SERVER: 'memcached://127.0.0.1:11211'
+          HP_DB_HOST: '127.0.0.1'
+          HP_DB_PORT: '3306'
+          HP_DB_USER: 'root'
+          HP_DB_PASS: 'root'
+          HP_DB_NAME: 'rhymix_test'
+          HP_DB_PREFIX: 'rx_'
+        run: bash modules/hotopay/tests/ci.sh
