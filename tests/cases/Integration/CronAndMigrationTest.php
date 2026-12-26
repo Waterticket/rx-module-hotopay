@@ -116,7 +116,7 @@ class CronAndMigrationTest extends TestCase
     {
         [$member, , , $keyIdx] = self::_subscribe();
         MockPgServer::on('POST', Pg::TOSS_BILLING . 'BILLINGKEY' . $keyIdx, 200, ['status' => 'DONE', 'paymentKey' => 'ok', 'totalAmount' => 1000]);
-        Fixture::setConfig(['hotopay_license_key' => License::issue(expiry: '+3 days'), 'admin_member_srl' => $member]);
+        Fixture::setConfig(['hotopay_license_key' => License::issue(null, '+3 days'), 'admin_member_srl' => $member]);
         $tempPrefix = Fixture::tempTable('module_config');
         $start = time();
         if (!self::_runCron(1, ['config_table_prefix' => $tempPrefix, 'admin_change' => ['shop_name' => '바뀐 상점', 'toss_payments_secret_key' => 'test_sk_CHANGED']]))
@@ -140,7 +140,7 @@ class CronAndMigrationTest extends TestCase
         {
             [, , , , $broken] = self::_subscribe([], ['key' => 'sodium:' . base64_encode(random_bytes(60))]);
             MockPgServer::on('GET', 'api.hoto.dev/exchange.json', 200, ['success' => true, 'base' => 'XAA', 'rates' => ['XBB' => 'abc']]);
-            Fixture::setConfig($values + ['hotopay_license_key' => License::issue(expiry: '+3 days'), 'hotopay_currency_renew_api_type' => 'hotoapi', 'hotopay_currency_renew_time' => 0]);
+            Fixture::setConfig($values + ['hotopay_license_key' => License::issue(null, '+3 days'), 'hotopay_currency_renew_api_type' => 'hotoapi', 'hotopay_currency_renew_time' => 0]);
             $admin = $values ? $receiver : Fixture::adminSrl();
             $lastMessage = (int)Fixture::query('SELECT MAX(message_srl) AS srl FROM `member_message`')[0]->srl;
             if (!self::_runCron())
@@ -175,7 +175,7 @@ class CronAndMigrationTest extends TestCase
     public function testExpiredLicenseIsNotCharged(): void
     {
         [$member] = self::_subscribe();
-        Fixture::setConfig(['hotopay_license_key' => License::issue(expiry: '-1 day')]);
+        Fixture::setConfig(['hotopay_license_key' => License::issue(null, '-1 day')]);
         $results = self::_runCron();
         if (!$results)
         {
@@ -313,7 +313,7 @@ class CronAndMigrationTest extends TestCase
         $prefix = Fixture::useTablePrefix($tempPrefix);
         try
         {
-            (new \ReflectionMethod(\Hotopay::class, '_migratePurchaseTable'))->invoke(getClass('hotopay'));
+            Fixture::accessible(new \ReflectionMethod(\Hotopay::class, '_migratePurchaseTable'))->invoke(getClass('hotopay'));
         }
         finally
         {
@@ -416,7 +416,7 @@ class CronAndMigrationTest extends TestCase
         self::assertNotContains('plain', $result->output, '키를 출력하지 않는다');
         $encrypted = $read();
         self::assertSame(['plain', 'a:b:c', 'already'], array_values(array_map([$model, 'decryptKey'], $encrypted)));
-        self::assertSame([true, true, $sodium], [str_starts_with($encrypted[1], 'sodium:'), str_starts_with($encrypted[2], 'sodium:'), $encrypted[3]]);
+        self::assertSame([true, true, $sodium], [strpos($encrypted[1], 'sodium:') === 0, strpos($encrypted[2], 'sodium:') === 0, $encrypted[3]]);
         self::assertSame([1 => 'HASH1', 2 => 'HASH2', 3 => 'HASH3'], $read('key_hash'));
 
         $insert->execute([4, 'mystery', 'HASH4']);

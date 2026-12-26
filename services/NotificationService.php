@@ -42,8 +42,12 @@ class NotificationService
         }
 
         $stmt = \Rhymix\Framework\DB::getInstance()->query("SELECT member_srl FROM member WHERE is_admin = 'Y' AND denied = 'N' ORDER BY member_srl ASC LIMIT 1");
-        $memberSrl = (int)$stmt?->fetchColumn();
-        $stmt?->closeCursor();
+        if (!$stmt)
+        {
+            return 4;
+        }
+        $memberSrl = (int)$stmt->fetchColumn();
+        $stmt->closeCursor();
         return $memberSrl ?: 4;
     }
 

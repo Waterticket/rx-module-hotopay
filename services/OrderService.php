@@ -12,8 +12,12 @@ use Rhymix\Modules\Hotopay\Drivers\PaymentGatewayRegistry;
  */
 class OrderService
 {
-    /** 외부에서 받은 값을 1 이상의 정수로 변환한다. 올바르지 않으면 null을 반환한다. */
-    public static function normalizePositiveInt(mixed $value): ?int
+    /**
+     * 외부에서 받은 값을 1 이상의 정수로 변환한다. 올바르지 않으면 null을 반환한다.
+     *
+     * @param mixed $value
+     */
+    public static function normalizePositiveInt($value): ?int
     {
         $isAllowedType = is_int($value) || is_string($value);
         return $isAllowedType ? filter_var($value, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1], 'flags' => FILTER_NULL_ON_FAILURE]) : null;
@@ -119,8 +123,12 @@ class OrderService
         return $result;
     }
 
-    /** 주문할 상품, 옵션, 수량, 재고를 검증하고 금액을 계산한다. */
-    private function _buildItems(mixed $purchaseInfo, object $config): \BaseObject
+    /**
+     * 주문할 상품, 옵션, 수량, 재고를 검증하고 금액을 계산한다.
+     *
+     * @param mixed $purchaseInfo
+     */
+    private function _buildItems($purchaseInfo, object $config): \BaseObject
     {
         if (!is_array($purchaseInfo) || !$purchaseInfo)
         {
@@ -226,8 +234,12 @@ class OrderService
         return $output;
     }
 
-    /** 추가 정보의 필수 항목을 확인하고, 등록된 항목만 key => value 형태로 반환한다. */
-    private function _collectExtraInfo(array $productSrls, mixed $input): \BaseObject
+    /**
+     * 추가 정보의 필수 항목을 확인하고, 등록된 항목만 key => value 형태로 반환한다.
+     *
+     * @param mixed $input
+     */
+    private function _collectExtraInfo(array $productSrls, $input): \BaseObject
     {
         $input = (array)$input;
         $extraInfo = [];
@@ -250,7 +262,8 @@ class OrderService
         return $output;
     }
 
-    private function _validateUsePoint(mixed $input, object $order, int $memberSrl): \BaseObject
+    /** @param mixed $input */
+    private function _validateUsePoint($input, object $order, int $memberSrl): \BaseObject
     {
         $usePoint = $input === '' ? 0 : filter_var($input, FILTER_VALIDATE_INT, ['options' => ['min_range' => 0]]);
         if ($usePoint === false)
@@ -289,15 +302,12 @@ class OrderService
             return $output;
         }
 
-        if (str_starts_with($payMethod, 'billing_key_'))
+        if (strpos($payMethod, 'billing_key_') === 0)
         {
             $keyIdx = self::normalizePositiveInt(substr($payMethod, 12));
             $key = $keyIdx ? HotopayModel::getBillingKey($keyIdx) : null;
-            $payMethod = match ($key->pg ?? '') {
-                'toss' => 'toss',
-                'payple' => 'paypl_' . $key->payment_type,
-                default => '',
-            };
+            $pg = $key->pg ?? '';
+            $payMethod = $pg === 'payple' ? 'paypl_' . $key->payment_type : ($pg === 'toss' ? 'toss' : '');
             // 토스 빌링키는 정기결제에서만 사용할 수 있다.
             if ($payMethod === '' || empty($key->key) || (int)$key->member_srl !== $memberSrl || ($key->pg === 'toss' && !$isBilling))
             {

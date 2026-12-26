@@ -112,7 +112,10 @@ php -r '
 require "common/autoload.php";
 // 아직 설치하지 않은 라이믹스에서는 Context::init()을 호출할 수 없으므로, 템플릿 객체에 필요한 값만 채운다.
 defined("RX_BASEURL") || define("RX_BASEURL", "/");
-(new ReflectionProperty(Context::class, "_current_request"))->setValue(null, new Rhymix\Framework\Request());
+$property = new ReflectionProperty(Context::class, "_current_request");
+// PHP 8.1부터는 필요하지 않고, 8.5부터는 호출하면 사용 중단 알림이 발생한다.
+if (PHP_VERSION_ID < 80100) { $property->setAccessible(true); }
+$property->setValue(null, new Rhymix\Framework\Request());
 $count = 0;
 foreach ([getenv("MODULE_DIR") . "/tpl", ...glob(getenv("MODULE_DIR") . "/skins/*", GLOB_ONLYDIR)] as $dir) {
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS)) as $file) {

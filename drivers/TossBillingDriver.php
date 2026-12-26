@@ -195,7 +195,7 @@ class TossBillingDriver extends AbstractPaymentGateway
         ];
 
         // 같은 카드 번호로 저장된 다른 PG의 키를 덮어쓰지 않도록 토스 키만 갱신한다.
-        $key = array_find(HotopayModel::getBillingKeys((int)$purchase->member_srl), fn($item) => $item->pg === 'toss' && $item->number === $card->number);
+        $key = array_values(array_filter(HotopayModel::getBillingKeys((int)$purchase->member_srl), fn($item) => $item->pg === 'toss' && $item->number === $card->number))[0] ?? null;
         if ($key)
         {
             HotopayModel::updateBillingKey((object)($fields + ['key_idx' => $key->key_idx]));

@@ -20,7 +20,7 @@ class CryptoAndLicenseTest extends TestCase
         foreach (['billing-key', 'a:b:c', '한글 키', str_repeat('x', 200), "\0\x01\xff", '0'] as $key)
         {
             $encrypted = $model->encryptKey($key);
-            self::assertTrue(str_starts_with($encrypted, 'sodium:'), 'sodium: 접두사');
+            self::assertTrue(strpos($encrypted, 'sodium:') === 0, 'sodium: 접두사');
             self::assertNotContains(base64_encode($key), $encrypted);
             self::assertSame($key, $model->decryptKey($encrypted));
         }
@@ -107,7 +107,7 @@ class CryptoAndLicenseTest extends TestCase
         $key = License::issue();
         self::assertTrue($validator->validate($key));
         self::assertTrue($validator->validate("\r\n" . str_replace("\n", "\r\n", $key) . "\n"), '줄바꿈 형식이 달라도 유효하다');
-        self::assertTrue($validator->validate(License::issue(expiry: 'today')), '만료일 당일까지 유효하다');
+        self::assertTrue($validator->validate(License::issue(null, 'today')), '만료일 당일까지 유효하다');
         $info = $validator->validate($key, true);
         self::assertSame(['v1', $_SERVER['HTTP_HOST'], 'pro'], [$info[0], $info[2], $info[4]]);
     }
@@ -117,11 +117,11 @@ class CryptoAndLicenseTest extends TestCase
         $validator = new \HotopayLicenseValidator();
         $valid = License::issue();
         foreach ([
-            '만료' => License::issue(expiry: '-1 day'),
+            '만료' => License::issue(null, '-1 day'),
             '다른 도메인' => License::issue('other.example.com'),
-            '도메인 해시 불일치' => License::issue(hash: '00000000'),
-            '다른 종류' => License::issue(type: 'free'),
-            '다른 버전' => License::issue(version: 'v2'),
+            '도메인 해시 불일치' => License::issue(null, '+1 year', 'pro', 'v1', '00000000'),
+            '다른 종류' => License::issue(null, '+1 year', 'free'),
+            '다른 버전' => License::issue(null, '+1 year', 'pro', 'v2'),
             '빈 값' => '',
             '형식 없음' => 'garbage',
             '표식만 있음' => "====== Begin Hotopay License Key ======\n======= End Hotopay License Key =======",
@@ -174,8 +174,9 @@ class CryptoAndLicenseTest extends TestCase
         $root = dirname(__DIR__, 3);
         foreach ([...glob($root . '/*.php'), ...glob($root . '/{services,drivers,lib,lib/*}/*.php', GLOB_BRACE)] as $file)
         {
-            $calls = array_filter(\PhpToken::tokenize(file_get_contents($file)), fn($token) => $token->is(T_EVAL) || ($token->is(T_STRING) && in_array(strtolower($token->text), ['create_function', 'shell_exec', 'passthru', 'proc_open', 'popen'], true)));
-            self::assertSame([], array_values(array_map(fn($token) => $token->text, $calls)), basename($file) . '에 동적으로 코드를 실행하는 구문이 있으면 안 된다');
+            // 따옴표나 괄호 같은 한 글자 토큰은 배열이 아니라 문자열이다.
+            $calls = array_filter(token_get_all(file_get_contents($file)), fn($token) => is_array($token) && ($token[0] === T_EVAL || ($token[0] === T_STRING && in_array(strtolower($token[1]), ['create_function', 'shell_exec', 'passthru', 'proc_open', 'popen'], true))));
+            self::assertSame([], array_column($calls, 1), basename($file) . '에 동적으로 코드를 실행하는 구문이 있으면 안 된다');
         }
     }
 }

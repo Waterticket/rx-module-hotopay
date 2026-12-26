@@ -1062,7 +1062,11 @@ class HotopayModel extends Hotopay
      *
      * @param ?string $mode none, sodium, awskms 중 하나. null이면 모듈 설정을 따른다.
      */
-    public function encryptKey(#[\SensitiveParameter] string $key, ?string $mode = null): string
+    public function encryptKey(
+        #[\SensitiveParameter]
+        string $key,
+        ?string $mode = null
+    ): string
     {
         $config = $this->getConfig();
         $mode ??= $config->hotopay_billingkey_encryption;
@@ -1084,7 +1088,10 @@ class HotopayModel extends Hotopay
         }
     }
 
-    public function decryptKey(#[\SensitiveParameter] string $key): string
+    public function decryptKey(
+        #[\SensitiveParameter]
+        string $key
+    ): string
     {
         $config = $this->getConfig();
 

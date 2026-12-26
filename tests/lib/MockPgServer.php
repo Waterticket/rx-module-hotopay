@@ -53,7 +53,7 @@ class MockPgServer
      * @param mixed $body 문자열이 아니면 JSON으로 변환한다.
      * @param array $options times: 응답할 횟수, delay: 응답 전 대기(초), drop: 응답 없이 연결 종료, truncate: 본문을 보내다가 연결 종료
      */
-    public static function on(string $method, string $url, int $status = 200, mixed $body = [], array $options = []): void
+    public static function on(string $method, string $url, int $status = 200, $body = [], array $options = []): void
     {
         $rules = json_decode(file_get_contents(Runtime::path('mock_rules.json')), true);
         $rules[] = $options + [
@@ -184,7 +184,7 @@ class MockPgServer
     private static function _isComplete(string $buffer): bool
     {
         $end = strpos($buffer, "\r\n\r\n");
-        if ($end === false || str_starts_with($buffer, 'CONNECT '))
+        if ($end === false || strpos($buffer, 'CONNECT ') === 0)
         {
             return false;
         }

@@ -81,33 +81,59 @@ if (!function_exists('posix_geteuid'))
 /** BaseObject를 부모 프로세스가 확인할 수 있는 형식으로 바꾼다. */
 $summarize = fn($output) => $output instanceof BaseObject ? ['ok' => $output->toBool(), 'message' => $output->getMessage(), 'vars' => $output->getVariables()] : $output;
 
-try
-{
-    $state->error = '';
-    $state->result = $summarize(match ($job['action']) {
-        'createOrder' => (new OrderService())->createOrder($vars, Context::get('logged_info'), Fixture::config()),
-        'activate' => (new PurchaseStateService())->activatePurchase($srl),
-        'fail' => (new PurchaseStateService())->failOrCancelPurchase($srl, $job['status'] ?? 'FAILED'),
-        'webhook' => (new PaymentService())->handleWebhook($job['event'], $vars, Fixture::config()),
-        'cancel' => (new PurchaseStateService())->cancelPurchase($srl),
-        'payStatus' => (new PaymentService())->processPayStatus($vars, Context::get('logged_info'), Fixture::config()),
-        // 컨트롤러의 액션. 웹훅은 여기서 die()로 끝난다.
-        'controller' => HotopayController::getInstance()->{$job['method']}(),
-        'insertProduct' => HotopayAdminController::getInstance()->procHotopayAdminInsertProduct($vars, true),
-        'cron' => (function () {
+$run = function () use ($job, $vars, $srl) {
+    switch ($job['action'])
+    {
+        case 'createOrder':
+            return (new OrderService())->createOrder($vars, Context::get('logged_info'), Fixture::config());
+
+        case 'activate':
+            return (new PurchaseStateService())->activatePurchase($srl);
+
+        case 'fail':
+            return (new PurchaseStateService())->failOrCancelPurchase($srl, $job['status'] ?? 'FAILED');
+
+        case 'webhook':
+            return (new PaymentService())->handleWebhook($job['event'], $vars, Fixture::config());
+
+        case 'cancel':
+            return (new PurchaseStateService())->cancelPurchase($srl);
+
+        case 'payStatus':
+            return (new PaymentService())->processPayStatus($vars, Context::get('logged_info'), Fixture::config());
+
+        case 'controller':
+            // 컨트롤러의 액션. 웹훅은 여기서 die()로 끝난다.
+            return HotopayController::getInstance()->{$job['method']}();
+
+        case 'insertProduct':
+            return HotopayAdminController::getInstance()->procHotopayAdminInsertProduct($vars, true);
+
+        case 'cron':
             chdir(dirname(__DIR__, 2));
             require dirname(__DIR__, 2) . '/hotopay.cron.php';
             return $oHotopayCronjob->module;
-        })(),
-        // 멈춘 워커를 강제로 끝내는지 확인할 때 쓴다.
-        'sleep' => sleep($job['seconds']),
-        // 실제 빌링키를 건드리지 않도록, 접두사를 바꿔 테스트가 만든 임시 테이블에서 실행한다.
-        'reencrypt' => (function () use ($job) {
+
+        case 'sleep':
+            // 멈춘 워커를 강제로 끝내는지 확인할 때 쓴다.
+            return sleep($job['seconds']);
+
+        case 'reencrypt':
+            // 실제 빌링키를 건드리지 않도록, 접두사를 바꿔 테스트가 만든 임시 테이블에서 실행한다.
             $_SERVER['argv'] = ['reencryptBillingKeys.php', ...$job['args']];
             Fixture::useTablePrefix($job['table_prefix']);
             require dirname(__DIR__, 2) . '/scripts/reencryptBillingKeys.php';
-        })(),
-    });
+            return null;
+
+        default:
+            throw new UnexpectedValueException('알 수 없는 작업입니다: ' . $job['action']);
+    }
+};
+
+try
+{
+    $state->error = '';
+    $state->result = $summarize($run());
 }
 catch (Throwable $e)
 {

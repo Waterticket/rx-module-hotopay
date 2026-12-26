@@ -251,7 +251,7 @@
     <div id="btn_layer">
         <input type="button" id="ok_btn" cond="$pay_data->method == '카드' && preg_match('#^https?://#i', $pay_data->card->receiptUrl ?? '')" onclick="window.open({json_encode($pay_data->card->receiptUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape})" value="영수증 보기" />
         <input type="button" id="ok_btn" cond="$pay_data->method == '가상계좌' && preg_match('#^https?://#i', $pay_data->cashReceipt->receiptUrl ?? '')" onclick="window.open({json_encode($pay_data->cashReceipt->receiptUrl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape})" value="영수증 보기" />
-        <input type="button" id="ok_btn" onclick="window.location = ({json_encode(html_entity_decode($purchase_success_after_url ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape})" value="확인">
+        <input type="button" id="ok_btn" onclick="window.location = ({json_encode(html_entity_decode($purchase_success_after_url ?? '', ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape})" value="확인">
     </div>
 </div>
 </section>

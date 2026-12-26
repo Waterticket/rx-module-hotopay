@@ -118,9 +118,24 @@ class Fixture
         {
             // 접속 토큰은 캐시에도 저장되므로, 테스트용 토큰이 사이트에서 쓰이지 않도록 함께 지운다.
             (new $class())->clearAccessToken();
-            (new \ReflectionProperty($class, 'AccessToken_Expires'))->setValue(null, 0);
+            self::accessible(new \ReflectionProperty($class, 'AccessToken_Expires'))->setValue(null, 0);
         }
         file_put_contents(Runtime::path('error.log'), '');
+    }
+
+    /**
+     * 비공개 속성이나 메서드에 접근할 수 있게 한다. PHP 8.1부터는 필요하지 않고, 8.5부터는 호출하면 사용 중단 알림이 발생한다.
+     *
+     * @param \ReflectionProperty|\ReflectionMethod $member
+     * @return \ReflectionProperty|\ReflectionMethod
+     */
+    public static function accessible(\Reflector $member): \Reflector
+    {
+        if (PHP_VERSION_ID < 80100)
+        {
+            $member->setAccessible(true);
+        }
+        return $member;
     }
 
     public static function cleanUp(): void
@@ -249,9 +264,9 @@ class Fixture
     {
         if ($tablePrefix !== self::$_configTablePrefix)
         {
-            $property = new \ReflectionProperty(Cache::class, '_prefix');
+            $property = self::accessible(new \ReflectionProperty(Cache::class, '_prefix'));
             $property->setValue(null, $tablePrefix . substr(Cache::getPrefix(), strlen(self::$_configTablePrefix)));
-            (new \ReflectionProperty(Cache::class, '_group_versions'))->setValue(null, []);
+            self::accessible(new \ReflectionProperty(Cache::class, '_group_versions'))->setValue(null, []);
         }
         self::$_configTablePrefix = $tablePrefix;
         self::$_storedConfig = null;
@@ -312,7 +327,8 @@ class Fixture
         return unserialize($rows[0]->config);
     }
 
-    private static function _withConfigTable(callable $callback): mixed
+    /** @return mixed */
+    private static function _withConfigTable(callable $callback)
     {
         $previous = self::useTablePrefix(self::$_configTablePrefix);
         try
@@ -334,7 +350,7 @@ class Fixture
     /** 이 프로세스가 사용할 테이블 접두사를 바꾸고 이전 값을 반환한다. */
     public static function useTablePrefix(string $prefix): string
     {
-        $property = new \ReflectionProperty(DB::class, '_prefix');
+        $property = self::accessible(new \ReflectionProperty(DB::class, '_prefix'));
         $previous = $property->getValue(DB::getInstance());
         $property->setValue(DB::getInstance(), $prefix);
         return $previous;
@@ -343,7 +359,7 @@ class Fixture
     /** 이 프로세스에서만 통하는 모듈 설정. 호출할 때마다 모든 PG를 켠 기본값에서 다시 시작한다. */
     public static function setConfig(array $values = []): object
     {
-        $property = new \ReflectionProperty(\Hotopay::class, '_config_cache');
+        $property = self::accessible(new \ReflectionProperty(\Hotopay::class, '_config_cache'));
         $property->setValue(null, null);
         self::$_storedConfig = null;
         unset($GLOBALS['__ModuleConfig__']['hotopay']);
@@ -512,11 +528,12 @@ class Fixture
         }
 
         $payMethod = $values['pay_method'] ?? 'card';
+        $driver = \Rhymix\Modules\Hotopay\Drivers\PaymentGatewayRegistry::resolveForMethod($payMethod, $isBilling === 'Y' && $payMethod !== 'point');
         $purchaseSrl = getNextSequence();
         self::insert('hotopay_purchase', $values + [
             'purchase_srl' => $purchaseSrl, 'member_srl' => $memberSrl, 'title' => '테스트 상품', 'products' => json_encode(['t' => '테스트 상품'], JSON_UNESCAPED_UNICODE),
             'pay_method' => $payMethod, 'product_purchase_price' => $price, 'product_original_price' => $price, 'used_point' => 0, 'pay_status' => 'PENDING', 'pay_data' => '',
-            'pay_pg' => \Rhymix\Modules\Hotopay\Drivers\PaymentGatewayRegistry::resolveForMethod($payMethod, $isBilling === 'Y' && $payMethod !== 'point')?->getCode() ?? '',
+            'pay_pg' => $driver ? $driver->getCode() : '',
             'is_billing' => $isBilling, 'reward_point' => 0, 'extra_vars' => serialize(new \stdClass()), 'regdate' => time(),
         ]);
         foreach ($items as [$itemProductSrl, $optionSrl, $quantity, $itemPrice])
@@ -642,9 +659,10 @@ class Fixture
         return self::query('SELECT * FROM `hotopay_purchase` WHERE purchase_srl = ?', [$purchaseSrl])[0] ?? null;
     }
 
-    public static function status(int|object $purchase): ?string
+    /** @param int|object $purchase */
+    public static function status($purchase): ?string
     {
-        return self::purchaseRow(is_object($purchase) ? (int)$purchase->purchase_srl : $purchase)?->pay_status;
+        return self::purchaseRow(is_object($purchase) ? (int)$purchase->purchase_srl : $purchase)->pay_status ?? null;
     }
 
     /** @return object[] */
@@ -769,8 +787,12 @@ class Fixture
         return $results;
     }
 
-    /** 워커의 출력을 READY가 나오거나 출력이 끝날 때까지 읽는다. */
-    private static function _readWorker(mixed $pipe, float $deadline, bool $isUntilReady): string
+    /**
+     * 워커의 출력을 READY가 나오거나 출력이 끝날 때까지 읽는다.
+     *
+     * @param resource $pipe
+     */
+    private static function _readWorker($pipe, float $deadline, bool $isUntilReady): string
     {
         $output = '';
         while (!feof($pipe) && !($isUntilReady && preg_match('/^READY$/m', $output)))

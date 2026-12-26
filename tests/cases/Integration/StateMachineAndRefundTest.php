@@ -138,7 +138,7 @@ class StateMachineAndRefundTest extends TestCase
 
     public function testRewardPointRequiresLicense(): void
     {
-        Fixture::setConfig(['hotopay_license_key' => License::issue(expiry: '-1 day')]);
+        Fixture::setConfig(['hotopay_license_key' => License::issue(null, '-1 day')]);
         $purchase = $this->_purchase();
         self::assertOk($this->_service->activatePurchase((int)$purchase->purchase_srl));
         $this->_assertState($purchase, 'DONE', 5, 1000, true, '라이선스가 만료된 사이트');
@@ -159,7 +159,7 @@ class StateMachineAndRefundTest extends TestCase
     {
         foreach ([
             '앞 트리거의 오류' => ['hotopay.activePurchase', fn() => new \BaseObject(-1, '실패')],
-            '앞 트리거의 예외' => ['hotopay.activePurchase', fn() => throw new \RuntimeException('실패')],
+            '앞 트리거의 예외' => ['hotopay.activePurchase', function () { throw new \RuntimeException('실패'); }],
             '포인트 지급 실패' => ['point.setPoint', fn() => new \BaseObject(-1, '실패')],
             '끝내지 않은 트랜잭션' => ['point.setPoint', function () { \DB::getInstance()->begin(); \DB::getInstance()->begin(); return new \BaseObject(-1, '실패'); }],
             'DB 오류' => ['hotopay.activePurchase', fn() => \DB::getInstance()->query('SELECT * FROM hotopay_no_such_table WHERE id = ?', [1])],
@@ -219,6 +219,13 @@ class StateMachineAndRefundTest extends TestCase
         self::assertFalse($this->_service->runInTransaction($this->_member, function () use ($db) { $db->getHandle()->rollBack(); return new \BaseObject(); })->toBool(), 'DB가 이미 되돌린 트랜잭션을 성공으로 처리하지 않는다');
         self::assertSame(0, $db->getTransactionLevel());
         self::assertFalse($db->getHandle()->inTransaction());
+
+        // 교착 상태처럼 PDO를 거치지 않고 DB가 스스로 트랜잭션을 끝낸 경우. PHP 7.4의 PDO::inTransaction()은 이를 알지 못한다.
+        $end = function () use ($db) { $db->getHandle()->exec('ROLLBACK'); return new \BaseObject(); };
+        self::assertFalse($this->_service->runInTransaction($this->_member, $end)->toBool(), 'DB가 스스로 되돌린 트랜잭션을 성공으로 처리하지 않는다');
+        self::assertSame([0, false], [$db->getTransactionLevel(), $db->getHandle()->inTransaction()]);
+        self::assertFalse($this->_service->runInTransaction($this->_member, fn() => $this->_service->runInTransaction($this->_member, $end))->toBool(), '안쪽에서 끝난 트랜잭션');
+        self::assertSame([0, false], [$db->getTransactionLevel(), $db->getHandle()->inTransaction()]);
     }
 
     public function testCopyExtraInfoFailureKeepsOuterTransaction(): void
@@ -256,7 +263,7 @@ class StateMachineAndRefundTest extends TestCase
     {
         $srl = (int)$this->_purchase()->purchase_srl;
         self::assertSame('inner', $this->_service->withPurchaseLock($srl, fn() => $this->_service->withPurchaseLock($srl, fn() => 'inner')));
-        self::assertThrows(\LogicException::class, fn() => $this->_service->withPurchaseLock($srl, fn() => throw new \LogicException('x')));
+        self::assertThrows(\LogicException::class, fn() => $this->_service->withPurchaseLock($srl, function () { throw new \LogicException('x'); }));
         $isFree = fn(string $name) => (int)Fixture::query('SELECT IS_FREE_LOCK(?) AS result', [$name])[0]->result;
         $name = PurchaseStateService::buildLockName('purchase', $srl);
         self::assertSame(1, $isFree($name), '예외가 발생해도 잠금을 해제한다');

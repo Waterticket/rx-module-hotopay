@@ -66,8 +66,10 @@ class PurchaseStateService
      * 같은 주문을 동시에 처리하지 않도록 잠근 상태에서 콜백을 실행하고, 콜백의 반환값을 반환한다.
      *
      * 이미 현재 요청에서 잠근 주문이면 바로 실행한다. 잠글 수 없으면 콜백을 실행하지 않고 오류를 반환한다.
+     *
+     * @return mixed
      */
-    public function withPurchaseLock(int $purchaseSrl, callable $callback, int $timeout = 10): mixed
+    public function withPurchaseLock(int $purchaseSrl, callable $callback, int $timeout = 10)
     {
         if (isset(self::$_heldLocks[$purchaseSrl]))
         {
@@ -131,6 +133,27 @@ class PurchaseStateService
     }
 
     /**
+     * DB의 트랜잭션이 실제로 유지되고 있는지 확인한다.
+     *
+     * PHP 8.0 미만의 PDO::inTransaction()은 교착 상태 등으로 DB가 스스로 되돌린 트랜잭션을 알지 못한다.
+     * 그래서 트랜잭션이 끝나면 함께 사라지는 저장점을 해제해 보고 판단한다.
+     */
+    private static function _isTransactionAlive(string $savepoint): bool
+    {
+        $db = \DB::getInstance();
+        if (!$db->getHandle()->inTransaction())
+        {
+            return false;
+        }
+        if (PHP_VERSION_ID >= 80000)
+        {
+            return true;
+        }
+        $db->getHandle()->exec("RELEASE SAVEPOINT `{$savepoint}`");
+        return !$db->isError();
+    }
+
+    /**
      * 트랜잭션 안에서 콜백을 실행한다. 콜백이 오류를 반환하거나 예외가 발생하면 모든 변경을 되돌린다.
      *
      * @param int $memberSrl 되돌릴 때 포인트와 그룹 캐시를 갱신할 회원 번호
@@ -149,6 +172,19 @@ class PurchaseStateService
             return $failure;
         }
 
+        $savepoint = 'hotopay_level_' . $levelBefore;
+        if (PHP_VERSION_ID < 80000)
+        {
+            // 바깥 트랜잭션이 이미 끝났으면 저장점이 바로 사라진다. 이때 콜백을 실행하면 변경을 되돌릴 수 없다.
+            $db->getHandle()->exec("SAVEPOINT `{$savepoint}`");
+            if (!self::_isTransactionAlive($savepoint))
+            {
+                self::rollbackToLevel($levelBefore);
+                return $failure;
+            }
+            $db->getHandle()->exec("SAVEPOINT `{$savepoint}`");
+        }
+
         try
         {
             $output = $callback();
@@ -160,7 +196,7 @@ class PurchaseStateService
         }
 
         // 콜백이 성공했더라도 DB가 트랜잭션을 이미 되돌렸으면 저장된 내용이 없으므로 실패로 처리한다.
-        if ($output->toBool() && !$db->getHandle()->inTransaction())
+        if ($output->toBool() && !self::_isTransactionAlive($savepoint))
         {
             error_log('[hotopay] transaction was already closed before commit');
             $output = $failure;
@@ -232,7 +268,7 @@ class PurchaseStateService
             }
             if (!$output->get('changed'))
             {
-                return $this->_findPurchase($purchaseSrl)?->pay_status === 'DONE' ? $output : new \BaseObject(-1, '결제를 완료할 수 없는 주문 상태입니다.');
+                return ($this->_findPurchase($purchaseSrl)->pay_status ?? null) === 'DONE' ? $output : new \BaseObject(-1, '결제를 완료할 수 없는 주문 상태입니다.');
             }
 
             MemberController::clearMemberCache($triggerObj->member_srl);
@@ -362,7 +398,7 @@ class PurchaseStateService
         return $this->withPurchaseLock($purchaseSrl, function() use ($purchaseSrl, $expectedStatus) {
             // 만료 대상을 조회한 뒤 결제 승인 결과를 알 수 없게 되었을 수 있으므로 잠근 상태에서 다시 확인한다.
             $purchase = $this->_findPurchase($purchaseSrl);
-            if (($expectedStatus !== null && $purchase?->pay_status !== $expectedStatus) || !empty(json_decode($purchase->pay_data ?? '')->approval_unknown))
+            if (($expectedStatus !== null && ($purchase->pay_status ?? null) !== $expectedStatus) || !empty(json_decode($purchase->pay_data ?? '')->approval_unknown))
             {
                 return $this->_result(false);
             }
@@ -374,7 +410,7 @@ class PurchaseStateService
                     'pay_status' => 'EXPIRED',
                     'pay_data' => new \stdClass(),
                     'pay_pg' => 'PG',
-                    'amount' => $this->_findPurchase($purchaseSrl)?->product_purchase_price,
+                    'amount' => $this->_findPurchase($purchaseSrl)->product_purchase_price ?? null,
                 ];
                 ModuleHandler::triggerCall('hotopay.updatePurchaseStatus', 'after', $triggerObj);
             }

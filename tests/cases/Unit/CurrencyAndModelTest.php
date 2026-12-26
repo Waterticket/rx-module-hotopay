@@ -89,7 +89,7 @@ class CurrencyAndModelTest extends TestCase
         Fixture::blockConfigSaving($tempPrefix);
         Fixture::setConfig();
         \DB::getInstance()->getHandle()->exec("DELETE FROM `{$tempPrefix}module_config`");
-        self::assertThrows(\Rhymix\Framework\Exceptions\DBError::class, fn() => (new \ReflectionMethod(\Hotopay::class, '_getFreshConfig'))->invoke(\HotopayModel::getInstance()));
+        self::assertThrows(\Rhymix\Framework\Exceptions\DBError::class, fn() => Fixture::accessible(new \ReflectionMethod(\Hotopay::class, '_getFreshConfig'))->invoke(\HotopayModel::getInstance()));
         self::assertSame('test_sk_SECRETVALUE', Fixture::config()->toss_payments_secret_key, '이전 설정을 계속 사용한다');
     }
 

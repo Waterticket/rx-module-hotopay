@@ -49,8 +49,12 @@ class TossDriver extends AbstractPaymentGateway
         ]);
     }
 
-    /** PG에서 받은 결제 정보가 주문과 일치하는지 확인한다. */
-    private function _isPaymentForPurchase(mixed $payment, object $purchase): bool
+    /**
+     * PG에서 받은 결제 정보가 주문과 일치하는지 확인한다.
+     *
+     * @param mixed $payment
+     */
+    private function _isPaymentForPurchase($payment, object $purchase): bool
     {
         return is_object($payment)
             && $this->isOrderId($payment->orderId ?? null, $purchase)
@@ -132,11 +136,17 @@ class TossDriver extends AbstractPaymentGateway
 
     public function handleWebhook(string $event, object $vars, object $config): \BaseObject
     {
-        return match ($event) {
-            'toss_deposit' => $this->_handleDeposit($vars),
-            'toss_status' => $this->_handleStatusChanged($vars),
-            default => parent::handleWebhook($event, $vars, $config),
-        };
+        switch ($event)
+        {
+            case 'toss_deposit':
+                return $this->_handleDeposit($vars);
+
+            case 'toss_status':
+                return $this->_handleStatusChanged($vars);
+
+            default:
+                return parent::handleWebhook($event, $vars, $config);
+        }
     }
 
     /** 가상계좌 입금/취소 알림 */
@@ -153,7 +163,7 @@ class TossDriver extends AbstractPaymentGateway
             return $this->webhookError('unable to find purchase data');
         }
 
-        $payData = array_find($this->decodePayDataList($purchase), fn($item) => is_string($item->secret ?? null) && $item->secret !== '');
+        $payData = array_values(array_filter($this->decodePayDataList($purchase), fn($item) => is_string($item->secret ?? null) && $item->secret !== ''))[0] ?? null;
         if (!$payData || !hash_equals($payData->secret, $vars->secret))
         {
             return $this->webhookError("Key doesn't match");
@@ -218,7 +228,7 @@ class TossDriver extends AbstractPaymentGateway
         }
 
         $paymentKey = $data->paymentKey ?? null;
-        if (!is_string($paymentKey) || $paymentKey === '' || !array_any(
+        if (!is_string($paymentKey) || $paymentKey === '' || !array_filter(
             $this->decodePayDataList($purchase),
             fn($item) => is_string($item->paymentKey ?? null) && $item->paymentKey !== '' && hash_equals($item->paymentKey, $paymentKey)
         ))
@@ -238,11 +248,14 @@ class TossDriver extends AbstractPaymentGateway
 
         // 재고와 포인트가 이미 반환된 주문을 다시 환불하지 않는다. 환불 도중 중단된 주문(REFUNDING)은 계속 처리한다.
         $isClosed = in_array($purchase->pay_status, ['REFUNDED', 'FAILED', 'EXPIRED'], true);
-        return match (true) {
-            $isClosed => $this->webhookResult('NONE', $purchase),
-            ($response->data->status ?? '') === 'EXPIRED' => $this->webhookResult('EXPIRED', $purchase),
-            in_array($response->data->status ?? '', ['CANCELED', 'PARTIAL_CANCELED'], true) => $this->webhookResult('REFUND', $purchase, ['pay_data' => $response->data]),
-            default => $this->webhookResult('NONE', $purchase),
-        };
+        if (!$isClosed && ($response->data->status ?? '') === 'EXPIRED')
+        {
+            return $this->webhookResult('EXPIRED', $purchase);
+        }
+        if (!$isClosed && in_array($response->data->status ?? '', ['CANCELED', 'PARTIAL_CANCELED'], true))
+        {
+            return $this->webhookResult('REFUND', $purchase, ['pay_data' => $response->data]);
+        }
+        return $this->webhookResult('NONE', $purchase);
     }
 }

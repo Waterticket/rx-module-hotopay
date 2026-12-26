@@ -217,7 +217,7 @@ class SecurityAndAdminTest extends TestCase
         }
         foreach ($actions as $name => $action)
         {
-            if (!str_starts_with($name, 'proc'))
+            if (strpos($name, 'proc') !== 0)
             {
                 continue;
             }
@@ -271,12 +271,12 @@ class SecurityAndAdminTest extends TestCase
         };
         $call('procHotopayAdminInsertBillingKey', ['key_idx' => getNextSequence(), 'member_srl' => $member, 'pg' => 'toss', 'type' => 'billing', 'key' => 'PLAINKEY', 'key_hash' => 'CARDHASH', 'payment_type' => 'card', 'alias' => '카드', 'number' => '1234', 'regdate' => time()]);
         $key = Fixture::billingKeysOf($member)[0];
-        self::assertSame([true, 'PLAINKEY', 'CARDHASH'], [str_starts_with($key->key, 'sodium:'), $model->decryptKey($key->key), $key->key_hash]);
+        self::assertSame([true, 'PLAINKEY', 'CARDHASH'], [strpos($key->key, 'sodium:') === 0, $model->decryptKey($key->key), $key->key_hash]);
 
         // 토스의 key_hash는 카드번호로 만들므로, 키를 바꾸거나 다른 값만 고쳐도 유지해야 한다.
         $call('procHotopayAdminUpdateBillingKey', ['key_idx' => $key->key_idx, 'member_srl' => $member, 'pg' => 'toss', 'type' => '', 'key' => 'SECONDKEY', 'key_hash' => '', 'payment_type' => '', 'alias' => '', 'number' => '', 'regdate' => '']);
         $updated = Fixture::billingKeysOf($member)[0];
-        self::assertSame([true, 'SECONDKEY', 'CARDHASH', '카드'], [str_starts_with($updated->key, 'sodium:'), $model->decryptKey($updated->key), $updated->key_hash, $updated->alias]);
+        self::assertSame([true, 'SECONDKEY', 'CARDHASH', '카드'], [strpos($updated->key, 'sodium:') === 0, $model->decryptKey($updated->key), $updated->key_hash, $updated->alias]);
         $call('procHotopayAdminUpdateBillingKey', ['key_idx' => $key->key_idx, 'member_srl' => '', 'pg' => '', 'type' => '', 'key' => '', 'key_hash' => '', 'payment_type' => '', 'alias' => '새 별칭', 'number' => '', 'regdate' => '']);
         self::assertSame([$updated->key, '새 별칭'], [Fixture::billingKeysOf($member)[0]->key, Fixture::billingKeysOf($member)[0]->alias], '키를 입력하지 않으면 저장된 키를 유지한다');
 
@@ -284,7 +284,7 @@ class SecurityAndAdminTest extends TestCase
         $payple = Fixture::billingKey($member, ['pg' => 'payple', 'key' => 'OLD']);
         $call('procHotopayAdminUpdateBillingKey', ['key_idx' => $payple, 'member_srl' => '', 'pg' => '', 'type' => '', 'key' => 'none:PAYERID', 'key_hash' => '', 'payment_type' => '', 'alias' => '', 'number' => '', 'regdate' => '']);
         $row = Fixture::query('SELECT * FROM `hotopay_billing_key` WHERE key_idx = ?', [$payple])[0];
-        self::assertSame([true, 'PAYERID', strtoupper(hash('sha256', $member . 'PAYERID'))], [str_starts_with($row->key, 'sodium:'), $model->decryptKey($row->key), $row->key_hash]);
+        self::assertSame([true, 'PAYERID', strtoupper(hash('sha256', $member . 'PAYERID'))], [strpos($row->key, 'sodium:') === 0, $model->decryptKey($row->key), $row->key_hash]);
     }
 
     // ---- 화면 ----
@@ -327,13 +327,13 @@ class SecurityAndAdminTest extends TestCase
             }
             foreach ($element->attributes as $attribute)
             {
-                $isCode = str_starts_with(strtolower($attribute->name), 'on') || (in_array($attribute->name, ['href', 'src', 'action']) && preg_match('/^\s*javascript:/i', $attribute->value));
-                if ($isCode && str_contains(self::_stripStrings($attribute->value), 'hpxss'))
+                $isCode = strpos(strtolower($attribute->name), 'on') === 0 || (in_array($attribute->name, ['href', 'src', 'action']) && preg_match('/^\s*javascript:/i', $attribute->value));
+                if ($isCode && strpos(self::_stripStrings($attribute->value), 'hpxss') !== false)
                 {
                     $found[] = "{$element->tagName}[{$attribute->name}]";
                 }
             }
-            if ($element->tagName === 'script' && str_contains(self::_stripStrings($element->textContent), 'hpxss'))
+            if ($element->tagName === 'script' && strpos(self::_stripStrings($element->textContent), 'hpxss') !== false)
             {
                 $found[] = '스크립트 문자열 탈출';
             }
@@ -385,7 +385,7 @@ class SecurityAndAdminTest extends TestCase
         {
             $html = self::_render('HotopayAdminView', $action, $vars, Fixture::adminSrl());
             self::_assertSafe($html, $action);
-            self::assertSame($isReflected, str_contains($html, 'hpxss'), $action . '에 공격 문자열이 표시되어야 검증에 의미가 있다');
+            self::assertSame($isReflected, strpos($html, 'hpxss') !== false, $action . '에 공격 문자열이 표시되어야 검증에 의미가 있다');
             self::assertNotContains($encrypted, $html, $action . ' 암호화된 빌링키 전체');
         }
 
@@ -492,13 +492,13 @@ class SecurityAndAdminTest extends TestCase
         $payData = ['toss' => '{}', 'paypal' => ['id' => 'O1', 'links' => ['approve' => ['href' => 'https://paypal.test/?a=1&b=2']]], 'payple' => ['AuthKey' => self::XSS, 'return_url' => self::XSS, 'custKey' => 'enc', 'cst_id' => 'enc']];
         foreach (['card', 'v_account', 'paypal', 'kakaopay', 'inic_card', 'paypl_card', 'paypl_transfer', 'n_account', 'point'] as $method)
         {
-            $payDataOf = match (true) {
-                $method === 'kakaopay' => Pg::kakaoPayData(),
-                $method === 'paypal' => json_encode($payData['paypal']),
-                str_starts_with($method, 'paypl_') => json_encode($payData['payple']),
-                $method === 'n_account' => json_encode(['depositor_name' => self::XSS]),
-                default => '{}',
-            };
+            $payDataOf = [
+                'kakaopay' => Pg::kakaoPayData(),
+                'paypal' => json_encode($payData['paypal']),
+                'paypl_card' => json_encode($payData['payple']),
+                'paypl_transfer' => json_encode($payData['payple']),
+                'n_account' => json_encode(['depositor_name' => self::XSS]),
+            ][$method] ?? '{}';
             $purchase = Fixture::purchase($member, ['pay_method' => $method, 'title' => self::XSS, 'products' => json_encode(['t' => self::XSS, 'opt' => []]), 'pay_data' => $payDataOf]);
             Fixture::actAs($member);
             Fixture::request(['order_id' => (int)$purchase->purchase_srl], 'GET');
@@ -555,7 +555,7 @@ class SecurityAndAdminTest extends TestCase
             $html = self::_renderResult($purchase, $member);
             self::assertContains($expected, $html, "{$method} {$rewardPoint}");
             self::assertNotContains($unexpected, $html, "{$method} {$rewardPoint}");
-            self::assertSame($rewardPoint > 0, str_contains($html, '"1,500"'), "{$method} {$rewardPoint} 적립 포인트");
+            self::assertSame($rewardPoint > 0, strpos($html, '"1,500"') !== false, "{$method} {$rewardPoint} 적립 포인트");
         }
         self::assertSame(1500, Fixture::point($member), '입금 대기 주문의 포인트는 아직 적립하지 않는다');
     }
@@ -568,14 +568,14 @@ class SecurityAndAdminTest extends TestCase
         foreach (['유효' => ['+1 year', 100, 1100], '만료' => ['-1 day', 0, 1000]] as $name => [$expiry, $rewardPoint, $paidPoint])
         {
             $member = Fixture::member(1000);
-            Fixture::setConfig(['purchase_reward_point_percent' => 0.1, 'hotopay_license_key' => License::issue(expiry: $expiry)]);
+            Fixture::setConfig(['purchase_reward_point_percent' => 0.1, 'hotopay_license_key' => License::issue(null, $expiry)]);
             $vars = (object)['pay_method' => 'n_account', 'purchase_info' => [['product_srl' => (string)$product, 'option_srl' => (string)$option]]];
             self::assertOk((new OrderService())->createOrder($vars, Fixture::actAs($member), Fixture::config()), $name);
             $purchase = Fixture::purchasesOf($member)[0];
             self::assertSame($rewardPoint, (int)$purchase->reward_point, $name);
 
             self::assertOk((new PaymentService())->processPayStatus(Pg::vars($purchase, 'n_account'), Fixture::actAs($member), Fixture::config()), $name);
-            self::assertSame($rewardPoint > 0, str_contains(self::_renderResult($purchase, $member), 'Swal.fire'), $name . ' 적립 안내');
+            self::assertSame($rewardPoint > 0, strpos(self::_renderResult($purchase, $member), 'Swal.fire') !== false, $name . ' 적립 안내');
             self::assertOk((new PurchaseStateService())->activatePurchase((int)$purchase->purchase_srl), $name);
             self::assertSame($paidPoint, Fixture::point($member), $name . ' 결제 후');
             self::assertOk((new PurchaseStateService())->refundPurchase((int)$purchase->purchase_srl), $name);
@@ -592,7 +592,7 @@ class SecurityAndAdminTest extends TestCase
         foreach ([[$owner, true], [Fixture::adminSrl(), true], [null, true], [Fixture::member(), false]] as [$viewer, $isShown])
         {
             $html = self::_renderResult($purchase, $viewer);
-            self::assertSame([$isShown, $isShown], [str_contains($html, '적립해드렸습니다'), (\Context::get('purchase')->purchase_srl ?? null) == $purchase->purchase_srl], '화면을 연 회원: ' . json_encode($viewer));
+            self::assertSame([$isShown, $isShown], [strpos($html, '적립해드렸습니다') !== false, (\Context::get('purchase')->purchase_srl ?? null) == $purchase->purchase_srl], '화면을 연 회원: ' . json_encode($viewer));
             self::assertContains('구매가 완료되었습니다', $html);
         }
     }

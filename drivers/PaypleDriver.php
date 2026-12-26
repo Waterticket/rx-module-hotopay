@@ -13,7 +13,7 @@ class PaypleDriver extends AbstractPaymentGateway
     private ?\Payple $_callbackClient = null;
 
     /** 환불 웹훅을 검증할 때 사용할 클라이언트를 지정한 사본을 반환한다. */
-    public function withCallbackClient(\Payple $client): static
+    public function withCallbackClient(\Payple $client): self
     {
         $driver = clone $this;
         $driver->_callbackClient = $client;
@@ -183,7 +183,7 @@ class PaypleDriver extends AbstractPaymentGateway
         unset($_SESSION['hotopay_billing_key']);
 
         $keys = array_filter(HotopayModel::getBillingKeys((int)$purchase->member_srl), fn($key) => $key->pg === 'payple');
-        $sameKey = array_find($keys, fn($key) => $key->key_hash === $fields['key_hash']);
+        $sameKey = array_values(array_filter($keys, fn($key) => $key->key_hash === $fields['key_hash']))[0] ?? null;
         if ($sameKey)
         {
             return (int)$sameKey->key_idx;

@@ -109,7 +109,7 @@ class HotopayController extends Hotopay
 	 * @param string $event 웹훅 종류
 	 * @return never
 	 */
-	private function _respondWebhook(string $event): never
+	private function _respondWebhook(string $event)
 	{
 		$output = $this->_handleWebhook($event);
 		die(json_encode(array("status" => $output->toBool() ? "success" : "fail", "message" => $output->getMessage())));

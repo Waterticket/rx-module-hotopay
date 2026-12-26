@@ -50,8 +50,8 @@ class PointDriver extends AbstractPaymentGateway
         $isValid = $purchase->pay_method === 'point' && $this->isSameAmount($purchase->product_purchase_price, 0)
             && is_numeric($purchase->used_point) && $purchase->used_point >= 0
             && is_array($items) && $items
-            && array_all($items, fn($item) => filter_var($item->quantity, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false
-                && is_numeric($item->purchase_price) && $item->purchase_price >= 0)
+            && count(array_filter($items, fn($item) => filter_var($item->quantity, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]) !== false
+                && is_numeric($item->purchase_price) && $item->purchase_price >= 0)) === count($items)
             && $this->isSameAmount(array_sum(array_column($items, 'purchase_price')), $purchase->used_point);
         if (!$isValid)
         {

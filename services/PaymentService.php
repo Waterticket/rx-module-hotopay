@@ -60,8 +60,12 @@ class PaymentService
         });
     }
 
-    /** 결과 화면에서 사용할 데이터를 세션에 저장하고 성공 응답을 만든다. */
-    private function _storeResult(string $orderId, object|array $payload): \BaseObject
+    /**
+     * 결과 화면에서 사용할 데이터를 세션에 저장하고 성공 응답을 만든다.
+     *
+     * @param object|array $payload
+     */
+    private function _storeResult(string $orderId, $payload): \BaseObject
     {
         $_SESSION['hotopay_' . $orderId] = (object)$payload;
         $output = new \BaseObject();
@@ -286,14 +290,24 @@ class PaymentService
             return (new \BaseObject(-1, 'unable to find purchase data'))->setHttpStatusCode(400);
         }
 
-        return match (true) {
-            $data['action'] === 'DONE' => $this->_completeDeposit($purchase, $data),
-            $data['action'] === 'FAILED', $data['action'] === 'EXPIRED' => $this->_stateService->failOrCancelPurchase($data['purchase_srl'], $data['action']),
-            $event === 'payple' => $this->_refundPayple($data['purchase'], $data['pay_data']),
-            in_array($purchase->pay_status, ['DONE', 'REFUNDING'], true) => $this->_stateService->refundPurchase($data['purchase_srl'], $data['pay_data']),
-            // 결제가 완료되기 전에 취소된 주문은 지급한 상품이 없으므로 재고와 포인트만 반환한다.
-            default => $this->_stateService->failOrCancelPurchase($data['purchase_srl'], 'CANCELED', $data['pay_data'] === null ? null : json_encode($data['pay_data'])),
-        };
+        if ($data['action'] === 'DONE')
+        {
+            return $this->_completeDeposit($purchase, $data);
+        }
+        if ($data['action'] === 'FAILED' || $data['action'] === 'EXPIRED')
+        {
+            return $this->_stateService->failOrCancelPurchase($data['purchase_srl'], $data['action']);
+        }
+        if ($event === 'payple')
+        {
+            return $this->_refundPayple($data['purchase'], $data['pay_data']);
+        }
+        if (in_array($purchase->pay_status, ['DONE', 'REFUNDING'], true))
+        {
+            return $this->_stateService->refundPurchase($data['purchase_srl'], $data['pay_data']);
+        }
+        // 결제가 완료되기 전에 취소된 주문은 지급한 상품이 없으므로 재고와 포인트만 반환한다.
+        return $this->_stateService->failOrCancelPurchase($data['purchase_srl'], 'CANCELED', $data['pay_data'] === null ? null : json_encode($data['pay_data']));
     }
 
     private function _completeDeposit(object $purchase, array $data): \BaseObject
@@ -327,7 +341,7 @@ class PaymentService
             {
                 return new \BaseObject();
             }
-            if (!$current || !in_array($current->pay_status, ['DONE', 'REFUNDING'], true) || array_any(
+            if (!$current || !in_array($current->pay_status, ['DONE', 'REFUNDING'], true) || array_filter(
                 ['member_srl', 'product_purchase_price', 'pay_data'],
                 fn($column) => (string)$current->{$column} !== (string)$verifiedPurchase->{$column}
             ))

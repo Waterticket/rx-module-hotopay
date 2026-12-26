@@ -1,6 +1,6 @@
 # HotoPay 테스트
 
-별도 도구 없이 PHP CLI만 있으면 됩니다. 라이믹스 루트에서 실행합니다.
+별도 도구 없이 PHP CLI(7.4 이상)만 있으면 됩니다. 라이믹스 루트에서 실행합니다.
 
 ```bash
 php modules/hotopay/tests/run.php               # 전체
@@ -36,7 +36,7 @@ php modules/hotopay/tests/run.php Concurrency   # 파일 이름으로 고르기
 ## CI
 
 `tests/ci.sh`가 정적 검사(PHP 문법, XML, 템플릿 컴파일)와 전체 테스트를 한 번에 실행합니다. push와 pull request마다
-`.github/workflows/test.yml`이 PHP 8.4와 8.5, MySQL 8.0에서 캐시를 끈 상태와 memcached를 켠 상태로 각각 실행합니다.
+`.github/workflows/test.yml`이 PHP 7.4, 8.0, 8.2, 8.4, 8.5와 MySQL 8.0에서 캐시를 끈 상태와 memcached를 켠 상태로 각각 실행합니다.
 
 라이믹스가 설치되어 있지 않으면 `HP_DB_*`의 DB에 자동으로 설치합니다. 이미 설치된 사이트에서는 `HP_DB_*`를 무시하고
 그 사이트의 DB를 사용합니다.

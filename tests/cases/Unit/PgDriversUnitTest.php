@@ -207,7 +207,7 @@ class PgDriversUnitTest extends TestCase
     {
         $purchase = Fixture::purchase(Fixture::member(), ['pay_status' => 'DONE', 'pay_data' => json_encode(['paymentKey' => 'pk1'])]);
         $data = ['status' => 'CANCELED', 'orderId' => Pg::orderId($purchase), 'totalAmount' => 1000, 'paymentKey' => 'pk1'];
-        $send = fn(mixed $data) => self::_webhook('toss', 'toss_status', ['eventType' => 'PAYMENT_STATUS_CHANGED', 'data' => $data]);
+        $send = fn($data) => self::_webhook('toss', 'toss_status', ['eventType' => 'PAYMENT_STATUS_CHANGED', 'data' => $data]);
 
         MockPgServer::on('GET', Pg::TOSS . 'pk1', 200, Pg::tossPayment($purchase, ['status' => 'CANCELED']), ['times' => 2]);
         self::assertSame('REFUND', $send((object)$data)->data['action'], '객체로 전달된 본문');
@@ -293,7 +293,7 @@ class PgDriversUnitTest extends TestCase
         $keys = Fixture::billingKeysOf($member);
         self::assertSame([1, 'toss', '4330****1234', '개인신용'], [count($keys), $keys[0]->pg, $keys[0]->number, $keys[0]->alias]);
         self::assertSame('ISSUED', \HotopayModel::getInstance()->decryptKey($keys[0]->key));
-        self::assertTrue(str_starts_with($keys[0]->key, 'sodium:'));
+        self::assertTrue(strpos($keys[0]->key, 'sodium:') === 0);
 
         // 같은 카드로 다시 결제하면 키를 추가하지 않고 갱신한다.
         [$purchase] = self::_billingPurchase($member, 1);
@@ -319,7 +319,7 @@ class PgDriversUnitTest extends TestCase
         $_SESSION['hotopay_billing_key'] = (object)['key_idx' => 999999999];
         self::assertError($approve(), '1017', '없는 빌링키');
 
-        Fixture::setConfig(['hotopay_license_key' => License::issue(expiry: '-1 day')]);
+        Fixture::setConfig(['hotopay_license_key' => License::issue(null, '-1 day')]);
         self::assertError($approve(), '관리자에게 문의', '만료된 라이선스');
         Fixture::setConfig();
 
@@ -485,7 +485,7 @@ class PgDriversUnitTest extends TestCase
         $member = Fixture::member();
         $purchase = Fixture::purchase($member, ['pay_method' => 'kakaopay', 'pay_data' => Pg::kakaoPayData()]);
         $vars = Pg::vars($purchase, 'kakaopay', ['pg_token' => 'TOKEN']);
-        $approve = function (int $status, mixed $body, array $options = []) use ($purchase, $vars) {
+        $approve = function (int $status, $body, array $options = []) use ($purchase, $vars) {
             MockPgServer::reset();
             MockPgServer::on('POST', Pg::KAKAO . 'approve', $status, $body, $options);
             return self::_approve('kakaopay', $purchase, $vars);
@@ -534,7 +534,7 @@ class PgDriversUnitTest extends TestCase
         self::_assertDeclined(self::_iamport($purchase, ['status' => 'ready']), '가상계좌가 아닌 ready');
         self::_assertDeclined(self::_iamport($purchase, ['status' => 'failed']), 'failed');
         self::assertSame('CANCELED', self::_iamport($purchase, ['status' => 'cancelled'])->data['outcome'] ?? null);
-        self::assertError(self::_iamport($purchase, status: 404), '확인할 수 없습니다');
+        self::assertError(self::_iamport($purchase, [], [], 404), '확인할 수 없습니다');
     }
 
     /** C2: 다른 결제의 imp_uid로 주문을 완료할 수 없어야 한다. */
@@ -542,10 +542,10 @@ class PgDriversUnitTest extends TestCase
     {
         $member = Fixture::member();
         $purchase = Fixture::purchase($member, ['pay_method' => 'inic_card', 'product_purchase_price' => 50000]);
-        self::assertError(self::_iamport($purchase, vars: ['merchant_uid' => 'HT9999']), '1006');
+        self::assertError(self::_iamport($purchase, [], ['merchant_uid' => 'HT9999']), '1006');
         foreach ([null, '', ['imp_1']] as $impUid)
         {
-            self::assertError(self::_iamport($purchase, vars: ['imp_uid' => $impUid]), '1007', 'imp_uid ' . json_encode($impUid));
+            self::assertError(self::_iamport($purchase, [], ['imp_uid' => $impUid]), '1007', 'imp_uid ' . json_encode($impUid));
         }
         self::_assertUnknown(self::_iamport($purchase, ['merchant_uid' => 'HT9999']), true, '다른 주문의 결제');
         self::_assertUnknown(self::_iamport($purchase, ['merchant_uid' => null]), true, '주문번호가 없는 결제');
@@ -596,7 +596,8 @@ class PgDriversUnitTest extends TestCase
 
     // ---- 페이플 ----
 
-    private static function _payple(object $purchase, int $status, mixed $body, array $options = [], array $vars = []): \BaseObject
+    /** @param mixed $body */
+    private static function _payple(object $purchase, int $status, $body, array $options = [], array $vars = []): \BaseObject
     {
         MockPgServer::reset();
         MockPgServer::on('POST', Pg::PAYPLE . ($purchase->pay_method === 'paypl_transfer' ? 'PayConfirmAct.php' : 'PayCardConfirmAct.php'), $status, $body, $options);
@@ -734,7 +735,7 @@ class PgDriversUnitTest extends TestCase
     public function testNAccount(): void
     {
         $driver = PaymentGatewayRegistry::getByCode('n_account');
-        $prepare = fn(mixed $name) => json_decode($driver->prepareOrder(new \stdClass(), (object)['depositor_name' => $name], (object)['user_name' => '홍길동전우치입니다'], Fixture::config())->data['pay_data'])->depositor_name;
+        $prepare = fn($name) => json_decode($driver->prepareOrder(new \stdClass(), (object)['depositor_name' => $name], (object)['user_name' => '홍길동전우치입니다'], Fixture::config())->data['pay_data'])->depositor_name;
         self::assertSame('김철수', $prepare('  김철수 '));
         self::assertSame('scriptalert(1)/script', $prepare('<script>alert(1)</script>'), '태그 구분자를 제거한다');
         self::assertSame('ab', $prepare("a\r\n\0\u{202E}b"), '제어 문자와 방향 전환 문자를 제거한다');

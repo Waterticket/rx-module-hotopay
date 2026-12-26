@@ -39,13 +39,18 @@ class DriverRegistryTest extends TestCase
         self::assertSame(null, PaymentGatewayRegistry::getByCode('unknown'));
     }
 
+    private static function _codeOf(?PaymentGatewayInterface $driver): ?string
+    {
+        return $driver ? $driver->getCode() : null;
+    }
+
     public function testResolveByMethodAndPurchase(): void
     {
         foreach (self::METHODS as $method => [$oneTime, $billing])
         {
-            self::assertSame($oneTime, PaymentGatewayRegistry::resolveForMethod($method)?->getCode(), $method . ' 일반결제');
-            self::assertSame($billing, PaymentGatewayRegistry::resolveForMethod($method, true)?->getCode(), $method . ' 정기결제');
-            self::assertSame($oneTime, PaymentGatewayRegistry::resolveForPurchase((object)['pay_method' => $method, 'is_billing' => 'N'])?->getCode());
+            self::assertSame($oneTime, self::_codeOf(PaymentGatewayRegistry::resolveForMethod($method)), $method . ' 일반결제');
+            self::assertSame($billing, self::_codeOf(PaymentGatewayRegistry::resolveForMethod($method, true)), $method . ' 정기결제');
+            self::assertSame($oneTime, self::_codeOf(PaymentGatewayRegistry::resolveForPurchase((object)['pay_method' => $method, 'is_billing' => 'N'])));
         }
         self::assertSame('tossbill', PaymentGatewayRegistry::resolveForPurchase((object)['pay_method' => 'card', 'is_billing' => 'Y'])->getCode());
         self::assertSame('point', PaymentGatewayRegistry::resolveForPurchase((object)['pay_method' => 'point', 'is_billing' => 'Y'])->getCode(), '0원 정기결제 주문');
@@ -57,7 +62,7 @@ class DriverRegistryTest extends TestCase
     {
         foreach (['toss_deposit' => 'toss', 'toss_status' => 'toss', 'iamport' => 'inicis', 'payple' => 'payple'] as $event => $code)
         {
-            self::assertSame($code, PaymentGatewayRegistry::resolveForWebhook($event)?->getCode(), $event);
+            self::assertSame($code, self::_codeOf(PaymentGatewayRegistry::resolveForWebhook($event)), $event);
         }
         self::assertSame(null, PaymentGatewayRegistry::resolveForWebhook('unknown'));
         // 웹훅이 없는 드라이버는 이벤트를 받아도 거부한다.
@@ -111,7 +116,7 @@ class DriverRegistryTest extends TestCase
 
     public function testCustomDriverCanBeRegistered(): void
     {
-        $property = new \ReflectionProperty(PaymentGatewayRegistry::class, '_drivers');
+        $property = Fixture::accessible(new \ReflectionProperty(PaymentGatewayRegistry::class, '_drivers'));
         $original = PaymentGatewayRegistry::getDrivers();
         try
         {
@@ -154,8 +159,8 @@ class DriverRegistryTest extends TestCase
         self::assertSame(12, PurchaseStateService::parseRenewalOrderId('HTR12D20260131'));
 
         $driver = PaymentGatewayRegistry::getByCode('toss');
-        $format = new \ReflectionMethod($driver, 'formatOrderId');
-        $parse = new \ReflectionMethod($driver, 'parsePurchaseSrl');
+        $format = Fixture::accessible(new \ReflectionMethod($driver, 'formatOrderId'));
+        $parse = Fixture::accessible(new \ReflectionMethod($driver, 'parsePurchaseSrl'));
         foreach ([1, 999, 1000, 123456789012345678] as $srl)
         {
             self::assertSame($srl, $parse->invoke($driver, $format->invoke($driver, $srl)));

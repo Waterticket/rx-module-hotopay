@@ -101,7 +101,7 @@ class ConcurrencyTest extends TestCase
         self::assertSame(2, count(array_merge(...array_map([Fixture::class, 'purchasesOf'], $members))));
         foreach ($results as $result)
         {
-            self::assertTrue($result->result->ok || str_contains($result->result->message, '재고가 부족'), $result->result->message);
+            self::assertTrue($result->result->ok || strpos($result->result->message, '재고가 부족') !== false, $result->result->message);
         }
     }
 

@@ -510,6 +510,8 @@ class HotopayCronJob extends Hotopay {
         $extra_vars = serialize($subscription->extra_vars ?? new stdClass());
         $pay_data = json_encode($subscription->pay_data ?? new stdClass());
 
+        $driver = \Rhymix\Modules\Hotopay\Drivers\PaymentGatewayRegistry::resolveForPurchase((object)['pay_method' => $subscription->hotopay_pay_method, 'is_billing' => 'Y']);
+
         $stmt = $this->oDB->prepare("INSERT INTO hotopay_purchase (purchase_srl, member_srl, title, products, pay_method, pay_pg, product_purchase_price, product_original_price, pay_status, pay_data, is_billing, receipt_url, extra_vars, regdate)
                  VALUES (:purchase_srl, :member_srl, :title, :products, :pay_method, :pay_pg, :product_purchase_price, :product_original_price, :pay_status, :pay_data, :is_billing, :receipt_url, :extra_vars, :regdate)");
         $stmt->bindValue(":purchase_srl", $purchase_srl);
@@ -517,7 +519,7 @@ class HotopayCronJob extends Hotopay {
         $stmt->bindValue(":title", $subscription->item_name);
         $stmt->bindValue(":products", '');
         $stmt->bindValue(":pay_method", $subscription->hotopay_pay_method);
-        $stmt->bindValue(":pay_pg", \Rhymix\Modules\Hotopay\Drivers\PaymentGatewayRegistry::resolveForPurchase((object)['pay_method' => $subscription->hotopay_pay_method, 'is_billing' => 'Y'])?->getCode() ?? '');
+        $stmt->bindValue(":pay_pg", $driver ? $driver->getCode() : '');
         $stmt->bindValue(":product_purchase_price", $subscription->price);
         $stmt->bindValue(":product_original_price", $subscription->original_price);
         $stmt->bindValue(":pay_status", $status);

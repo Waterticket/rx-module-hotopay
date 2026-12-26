@@ -34,8 +34,12 @@ use Rhymix\Modules\Hotopay\Tests\Lib\License;
 use Rhymix\Modules\Hotopay\Tests\Lib\Runner;
 use Rhymix\Modules\Hotopay\Tests\Lib\Runtime;
 
-/** 원인을 남기고 종료 코드 1로 끝낸다. */
-function hpAbort(string $message): never
+/**
+ * 원인을 남기고 종료 코드 1로 끝낸다.
+ *
+ * @return never
+ */
+function hpAbort(string $message)
 {
     file_put_contents('php://stderr', $message . "\n");
     exit(1);

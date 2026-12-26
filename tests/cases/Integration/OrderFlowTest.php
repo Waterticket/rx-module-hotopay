@@ -34,7 +34,8 @@ class OrderFlowTest extends TestCase
         return (new OrderService())->createOrder((object)($vars + ['pay_method' => 'n_account', 'purchase_info' => $items]), Fixture::actAs($memberSrl ?? $this->_member), Fixture::config());
     }
 
-    private function _item(mixed ...$quantity): array
+    /** @param mixed ...$quantity */
+    private function _item(...$quantity): array
     {
         return ['product_srl' => (string)$this->_product, 'option_srl' => (string)$this->_option] + ($quantity ? ['quantity' => $quantity[0]] : []);
     }
@@ -215,7 +216,7 @@ class OrderFlowTest extends TestCase
             self::assertError($this->_order([$item], ['pay_method' => $method]), '사용할 수 없는 결제 수단', '정기결제를 지원하지 않는 ' . $method);
         }
         self::assertError($this->_order([$item], ['pay_method' => 'card', 'use_point' => '100']), '정기결제 상품은 포인트로');
-        Fixture::setConfig(['hotopay_license_key' => License::issue(expiry: '-1 day')]);
+        Fixture::setConfig(['hotopay_license_key' => License::issue(null, '-1 day')]);
         self::assertError($this->_order([$item], ['pay_method' => 'card']), '관리자에게 문의', '라이선스가 없으면 정기결제를 받을 수 없다');
         Fixture::setConfig();
 

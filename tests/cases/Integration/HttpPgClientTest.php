@@ -197,7 +197,7 @@ class HttpPgClientTest extends TestCase
         foreach ([[201, ['status' => 'COMPLETED'], [], 201], [422, ['name' => 'ORDER_NOT_APPROVED'], [], 422], [500, ['name' => 'ERROR'], [], 500], [201, '{', [], null], [500, 'error', [], null], [201, '', ['drop' => true], null]] as [$status, $body, $options, $expected])
         {
             MockPgServer::on('POST', Pg::PAYPAL . 'ORDER1/capture', $status, $body, $options + ['times' => 1]);
-            self::assertSame($expected, $this->_paypal->captureOrder('ORDER1')?->_http_code, $status . ' ' . json_encode($body));
+            self::assertSame($expected, $this->_paypal->captureOrder('ORDER1')->_http_code ?? null, $status . ' ' . json_encode($body));
         }
     }
 

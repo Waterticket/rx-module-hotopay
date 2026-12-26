@@ -88,13 +88,22 @@ class IamportDriver extends AbstractPaymentGateway
             return $status === 'paid' ? $this->reviewResult($message, true) : new \BaseObject(-1, $message);
         }
 
-        $outcome = match (true) {
-            $status === 'cancelled' => 'CANCELED',
-            !$this->isSameAmount($payment->amount ?? null, $purchase->product_purchase_price) => 'FAILED',
-            $status === 'paid' => 'DONE',
-            $status === 'ready' && $purchase->pay_method === 'inic_vbank' => 'WAITING_FOR_DEPOSIT',
-            default => 'FAILED',
-        };
+        $outcome = 'FAILED';
+        if ($status === 'cancelled')
+        {
+            $outcome = 'CANCELED';
+        }
+        elseif ($this->isSameAmount($payment->amount ?? null, $purchase->product_purchase_price))
+        {
+            if ($status === 'paid')
+            {
+                $outcome = 'DONE';
+            }
+            elseif ($status === 'ready' && $purchase->pay_method === 'inic_vbank')
+            {
+                $outcome = 'WAITING_FOR_DEPOSIT';
+            }
+        }
 
         $data = [
             'pay_data' => json_encode($payment),
@@ -162,15 +171,19 @@ class IamportDriver extends AbstractPaymentGateway
         // 같은 주문번호로 결제를 재시도하면 imp_uid가 달라진다. 이전 시도의 실패/취소가 현재 결제에 영향을 주지 않도록 한다.
         $isCurrentPayment = empty($purchase->iamport_uid) || $purchase->iamport_uid === $impUid;
         $isOpen = in_array($purchase->pay_status, ['PENDING', 'WAITING_FOR_DEPOSIT'], true);
-        return match (true) {
-            // 만료된 주문에 뒤늦게 입금된 경우도 처리한다.
-            $payment->status === 'paid' && !in_array($purchase->pay_status, ['DONE', 'REFUNDING', 'REFUNDED'], true)
-                => $this->webhookResult('DONE', $purchase, ['receipt_url' => $payment->receipt_url ?? '', 'iamport_uid' => $impUid]),
-            $payment->status === 'failed' && $isCurrentPayment && $isOpen
-                => $this->webhookResult('FAILED', $purchase),
-            $payment->status === 'cancelled' && $isCurrentPayment && ($isOpen || $purchase->pay_status === 'DONE')
-                => $this->webhookResult('REFUND', $purchase, ['pay_data' => $payment]),
-            default => $this->webhookResult('NONE', $purchase),
-        };
+        // 만료된 주문에 뒤늦게 입금된 경우도 처리한다.
+        if ($payment->status === 'paid' && !in_array($purchase->pay_status, ['DONE', 'REFUNDING', 'REFUNDED'], true))
+        {
+            return $this->webhookResult('DONE', $purchase, ['receipt_url' => $payment->receipt_url ?? '', 'iamport_uid' => $impUid]);
+        }
+        if ($payment->status === 'failed' && $isCurrentPayment && $isOpen)
+        {
+            return $this->webhookResult('FAILED', $purchase);
+        }
+        if ($payment->status === 'cancelled' && $isCurrentPayment && ($isOpen || $purchase->pay_status === 'DONE'))
+        {
+            return $this->webhookResult('REFUND', $purchase, ['pay_data' => $payment]);
+        }
+        return $this->webhookResult('NONE', $purchase);
     }
 }

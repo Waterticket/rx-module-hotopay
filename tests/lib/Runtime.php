@@ -27,8 +27,12 @@ class Runtime
         return [PHP_BINARY, '-d', 'curl.cainfo=' . self::path('tls.crt'), '-d', 'openssl.cafile=' . self::path('tls.crt'), '-d', 'display_errors=stderr'];
     }
 
-    /** 임시 키를 만들고 같은 명령을 새 프로세스에서 다시 실행한 뒤 그 종료 코드로 끝낸다. */
-    public static function restart(): never
+    /**
+     * 임시 키를 만들고 같은 명령을 새 프로세스에서 다시 실행한 뒤 그 종료 코드로 끝낸다.
+     *
+     * @return never
+     */
+    public static function restart()
     {
         $dir = sys_get_temp_dir() . '/hotopay_test_' . bin2hex(random_bytes(8));
         mkdir($dir, 0700);

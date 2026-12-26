@@ -90,20 +90,28 @@ class PaymentGatewayRegistry
     public static function isMethodAllowed(string $payMethod, bool $isBilling, object $config): bool
     {
         $driver = self::resolveForMethod($payMethod, $isBilling);
-        if (!$driver?->isEnabled($config))
+        if (!$driver || !$driver->isEnabled($config))
         {
             return false;
         }
 
-        return match ($driver->getCode()) {
-            // 결제 위젯은 결제수단 목록과 상관없이 항상 toss로 요청한다.
-            'toss' => ($payMethod === 'toss' && ($config->toss_payments_widget_enabled ?? 'N') === 'Y')
-                || in_array(self::TOSS_METHOD_NUMBERS[$payMethod] ?? 0, $config->toss_payments_list ?? []),
-            'inicis' => in_array(substr($payMethod, 5), $config->inicis_list ?? [], true),
-            'payple' => $isBilling
-                ? ($config->payple_billing_enabled ?? 'N') === 'Y' && in_array(substr($payMethod, 6), $config->payple_billing_payments_list ?? [], true)
-                : in_array(substr($payMethod, 6), $config->payple_list ?? [], true),
-            default => true,
-        };
+        switch ($driver->getCode())
+        {
+            case 'toss':
+                // 결제 위젯은 결제수단 목록과 상관없이 항상 toss로 요청한다.
+                return ($payMethod === 'toss' && ($config->toss_payments_widget_enabled ?? 'N') === 'Y')
+                    || in_array(self::TOSS_METHOD_NUMBERS[$payMethod] ?? 0, $config->toss_payments_list ?? []);
+
+            case 'inicis':
+                return in_array(substr($payMethod, 5), $config->inicis_list ?? [], true);
+
+            case 'payple':
+                return $isBilling
+                    ? ($config->payple_billing_enabled ?? 'N') === 'Y' && in_array(substr($payMethod, 6), $config->payple_billing_payments_list ?? [], true)
+                    : in_array(substr($payMethod, 6), $config->payple_list ?? [], true);
+
+            default:
+                return true;
+        }
     }
 }

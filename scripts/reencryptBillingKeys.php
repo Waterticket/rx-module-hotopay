@@ -33,7 +33,7 @@ $counts = ['target' => 0, 'success' => 0, 'changed' => 0, 'failed' => 0, 'unknow
 $rows = $oDB->query('SELECT key_idx, `key` FROM hotopay_billing_key ORDER BY key_idx')->fetchAll(PDO::FETCH_OBJ);
 foreach ($rows as $row)
 {
-	if (!str_starts_with($row->key, 'none:'))
+	if (strpos($row->key, 'none:') !== 0)
 	{
 		if (!preg_match('/^(sodium|awskms):/', $row->key))
 		{

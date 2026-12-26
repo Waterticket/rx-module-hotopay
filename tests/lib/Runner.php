@@ -16,10 +16,11 @@ class Runner
      * 결제 동작에는 영향이 없는 기존 코드의 경고. [파일, 메시지 정규식]
      *
      * 여기에 없는 경고는 모두 실패로 센다. services/와 drivers/의 경고는 추가하지 않는다.
+     * null의 속성을 읽는 경고는 PHP 7.4와 8.0 이상의 문구가 다르므로 둘 다 적는다.
      */
     private const KNOWN_WARNINGS = [
         // 처음 설치하는 사이트에는 mid가 hotopay인 페이지가 아직 없다. 바로 이어서 만든다.
-        ['hotopay.class.php', '/^Attempt to read property "module_srl" on null$/'],
+        ['hotopay.class.php', '/^(Attempt to read property "module_srl" on null|Trying to get property \'module_srl\' of non-object)$/'],
         // Rhymix가 이미 정의한 상수이므로 크론의 define()은 효과가 없다.
         ['hotopay.cron.php', '/^Constant RX_BASEURL already defined/'],
         // 결제를 요청하지 않은 갱신(재고 부족 등)에는 PG 응답이 없다. null로 전달된다.
@@ -33,7 +34,7 @@ class Runner
         // status는 토스의 응답에만 있다.
         ['skins/default/order_success.html.compiled.php', '/^Undefined property: stdClass::\$status$/'],
         // 캐시에 없는 상품. null->product_srl은 null이므로 DB에서 읽는다.
-        ['hotopay.model.php', '/^Attempt to read property "product_srl" on null$/'],
+        ['hotopay.model.php', '/^(Attempt to read property "product_srl" on null|Trying to get property \'product_srl\' of non-object)$/'],
     ];
 
     /** @var array<array{0: string, 1: bool}> */
@@ -61,7 +62,7 @@ class Runner
     {
         set_error_handler(function (int $level, string $message, string $file, int $line) {
             $file = str_replace('\\', '/', $file);
-            if (!(error_reporting() & $level) || !str_contains($file, '/modules/hotopay/') || str_contains($file, '/modules/hotopay/tests/'))
+            if (!(error_reporting() & $level) || strpos($file, '/modules/hotopay/') === false || strpos($file, '/modules/hotopay/tests/') !== false)
             {
                 return true;
             }
@@ -93,13 +94,13 @@ class Runner
         foreach (new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($caseDir, \FilesystemIterator::SKIP_DOTS)) as $file)
         {
             $path = $file->getPathname();
-            if (str_ends_with($path, 'Test.php') && ($filter === '' || stripos(substr($path, strlen($caseDir) + 1), $filter) !== false))
+            if (substr($path, -8) === 'Test.php' && ($filter === '' || stripos(substr($path, strlen($caseDir) + 1), $filter) !== false))
             {
                 $files[] = $path;
             }
         }
         // 단위 테스트를 먼저 실행한다.
-        usort($files, fn($a, $b) => [!str_contains($a, '/Unit/'), $a] <=> [!str_contains($b, '/Unit/'), $b]);
+        usort($files, fn($a, $b) => [strpos($a, '/Unit/') === false, $a] <=> [strpos($b, '/Unit/') === false, $b]);
         return $files;
     }
 
@@ -141,7 +142,7 @@ class Runner
     {
         foreach (get_class_methods($instance) as $method)
         {
-            if (!str_starts_with($method, 'test'))
+            if (strpos($method, 'test') !== 0)
             {
                 continue;
             }
@@ -228,7 +229,7 @@ class Runner
         if (!$isPassed)
         {
             // 같은 테스트의 여러 단언 중 어느 것이 깨졌는지 줄 번호로 찾을 수 있게 한다.
-            $frame = array_find(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), fn($frame) => str_ends_with($frame['file'] ?? '', 'Test.php'));
+            $frame = array_values(array_filter(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), fn($frame) => substr($frame['file'] ?? '', -8) === 'Test.php'))[0] ?? null;
             self::fail($message . ($frame ? sprintf(' (%s:%d)', basename($frame['file']), $frame['line']) : ''));
         }
     }

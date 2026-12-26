@@ -30,24 +30,30 @@ abstract class TestCase
         Fixture::cleanUp();
     }
 
-    protected static function assertTrue(mixed $value, string $message = '참이어야 합니다'): void
+    /** @param mixed $value */
+    protected static function assertTrue($value, string $message = '참이어야 합니다'): void
     {
         Runner::assert($value === true, $message . ' — 실제: ' . self::_export($value));
     }
 
-    protected static function assertFalse(mixed $value, string $message = '거짓이어야 합니다'): void
+    /** @param mixed $value */
+    protected static function assertFalse($value, string $message = '거짓이어야 합니다'): void
     {
         Runner::assert($value === false, $message . ' — 실제: ' . self::_export($value));
     }
 
-    protected static function assertSame(mixed $expected, mixed $actual, string $message = '값이 같아야 합니다'): void
+    /**
+     * @param mixed $expected
+     * @param mixed $actual
+     */
+    protected static function assertSame($expected, $actual, string $message = '값이 같아야 합니다'): void
     {
         Runner::assert($expected === $actual, $message . "\n      기대: " . self::_export($expected) . "\n      실제: " . self::_export($actual));
     }
 
     protected static function assertContains(string $needle, string $haystack, string $message = '문자열이 포함되어야 합니다'): void
     {
-        Runner::assert(str_contains($haystack, $needle), $message . ' — ' . self::_export($needle) . ' / 실제: ' . self::_export(mb_substr($haystack, 0, 500)));
+        Runner::assert($needle === '' || strpos($haystack, $needle) !== false, $message . ' — ' . self::_export($needle) . ' / 실제: ' . self::_export(mb_substr($haystack, 0, 500)));
     }
 
     protected static function assertNotContains(string $needle, string $haystack, string $message = '문자열이 포함되면 안 됩니다'): void
@@ -79,11 +85,12 @@ abstract class TestCase
     /** BaseObject 형식의 응답이 실패인지, 오류 문구에 $contains(또는 언어 코드에 해당하는 문구)가 있는지 확인한다. */
     protected static function assertError(object $output, string $contains = '', string $message = '실패해야 합니다'): void
     {
-        Runner::assert(!$output->toBool() && ($contains === '' || str_contains($output->getMessage(), lang($contains))),
+        Runner::assert(!$output->toBool() && ($contains === '' || strpos($output->getMessage(), lang($contains)) !== false),
             $message . ($contains === '' ? '' : ' (' . $contains . ')') . ' — 실제: ' . ($output->toBool() ? '성공' : $output->getMessage()));
     }
 
-    private static function _export(mixed $value): string
+    /** @param mixed $value */
+    private static function _export($value): string
     {
         return is_object($value) || is_array($value) ? json_encode($value, JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR) : var_export($value, true);
     }

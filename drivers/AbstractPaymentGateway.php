@@ -49,13 +49,21 @@ abstract class AbstractPaymentGateway implements PaymentGatewayInterface
         return (bool)(new \HotopayLicenseValidator())->validate($config->hotopay_license_key ?? '');
     }
 
-    protected function isSameAmount(mixed $actual, mixed $expected): bool
+    /**
+     * @param mixed $actual
+     * @param mixed $expected
+     */
+    protected function isSameAmount($actual, $expected): bool
     {
         return is_numeric($actual) && is_numeric($expected) && (float)$actual === (float)$expected;
     }
 
-    /** 주문번호가 문자열로 존재하고 주문과 정확히 일치하는지 확인한다. */
-    protected function isOrderId(mixed $orderId, object $purchase): bool
+    /**
+     * 주문번호가 문자열로 존재하고 주문과 정확히 일치하는지 확인한다.
+     *
+     * @param mixed $orderId
+     */
+    protected function isOrderId($orderId, object $purchase): bool
     {
         return $orderId === PurchaseStateService::getPgOrderId($purchase);
     }
@@ -85,17 +93,23 @@ abstract class AbstractPaymentGateway implements PaymentGatewayInterface
         return array_values(array_filter(is_array($payData) ? $payData : [$payData], 'is_object'));
     }
 
-    protected function findPurchase(mixed $orderId): ?object
+    /** @param mixed $orderId */
+    protected function findPurchase($orderId): ?object
     {
         $subscriptionSrl = is_string($orderId) ? PurchaseStateService::parseRenewalOrderId($orderId) : 0;
         if ($subscriptionSrl)
         {
             // 갱신에 실패한 주문에는 PG 주문번호를 저장하지 않으므로 결제된 주문만 일치한다.
             $stmt = \DB::getInstance()->query('SELECT purchase_srl FROM hotopay_purchase_item WHERE subscription_srl = ? ORDER BY purchase_srl DESC', [$subscriptionSrl]);
-            return array_find(
-                array_map(fn($srl) => HotopayModel::getPurchase($srl), array_column($stmt->fetchAll(\PDO::FETCH_ASSOC), 'purchase_srl')),
-                fn($purchase) => !empty($purchase->purchase_srl) && $this->isOrderId($orderId, $purchase)
-            );
+            foreach (array_column($stmt->fetchAll(\PDO::FETCH_ASSOC), 'purchase_srl') as $srl)
+            {
+                $purchase = HotopayModel::getPurchase($srl);
+                if (!empty($purchase->purchase_srl) && $this->isOrderId($orderId, $purchase))
+                {
+                    return $purchase;
+                }
+            }
+            return null;
         }
 
         $purchaseSrl = is_string($orderId) ? $this->parsePurchaseSrl($orderId) : 0;

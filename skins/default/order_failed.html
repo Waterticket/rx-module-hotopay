@@ -24,7 +24,7 @@
         </div>
     
         <div id="btn_layer">
-            <input type="button" id="ok_btn" onclick="window.location = ({json_encode(html_entity_decode($purchase_failed_after_url ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape})" value="확인">
+            <input type="button" id="ok_btn" onclick="window.location = ({json_encode(html_entity_decode($purchase_failed_after_url ?? '', ENT_QUOTES | ENT_SUBSTITUTE | ENT_HTML401), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape})" value="확인">
         </div>
     </div>
 </section>
