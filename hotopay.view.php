@@ -325,7 +325,8 @@ class HotopayView extends Hotopay
 				LEFT JOIN `hotopay_purchase_item` AS `item`
 					ON `purchase`.`purchase_srl` = `item`.`purchase_srl`
 				LEFT JOIN `hotopay_product` AS `product`
-					ON `item`.`product_srl` = `product`.`product_srl`");
+					ON `item`.`product_srl` = `product`.`product_srl`
+				ORDER BY `purchase`.`purchase_srl` DESC, `item`.`item_srl` ASC");
 
 			$stmt->bindValue(':member_srl', $member_srl, PDO::PARAM_INT);
 			$stmt->bindValue(':offset', $offset, PDO::PARAM_INT);
