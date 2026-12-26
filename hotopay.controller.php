@@ -38,7 +38,7 @@ class HotopayController extends Hotopay
 
 		if (Context::getRequestMethod() == 'JSON')
 		{
-			$this->add('order_id', PurchaseStateService::formatOrderId($output->get('order_id')));
+			$this->add('order_id', $output->get('pg_order_id'));
 			$this->add('order_name', $output->get('order_name'));
 			$this->adds($output->get('json_response'));
 		}

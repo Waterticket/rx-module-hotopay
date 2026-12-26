@@ -58,7 +58,7 @@
             $member_data = $oMemberModel->getMemberInfoByMemberSrl($val->member_srl);
         }
 		<tr>
-			<td class="nowr ht-strong">HT{str_pad($val->purchase_srl, 4, "0", STR_PAD_LEFT)}</td>
+			<td class="nowr"><span class="ht-strong">HT{str_pad($val->purchase_srl, 4, "0", STR_PAD_LEFT)}</span><!--@if(!empty($val->pg_order_id))--><br /><small title="PG 주문번호">{$val->pg_order_id}</small><!--@endif--></td>
 			<td class="nowr"><a href="#popup_menu_area" class="member_{$val->member_srl}">{$member_data->nick_name}</a> ({$val->member_srl})</td>
             <td>{$val->is_billing == 'Y' ? '(정기) ' : ''}{$val->title}</td>
             <td class="nowr ht-num">{number_format($val->product_purchase_price)}원</td>

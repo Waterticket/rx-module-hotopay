@@ -532,7 +532,7 @@ class StateMachineAndRefundTest extends TestCase
         self::assertError($this->_changeStatus($unknown, 'DONE'), '결제를 완료할 수 없는');
 
         $byId = $this->_purchase();
-        self::assertOk($this->_changeStatus($byId, 'DONE', ['purchase_srl' => '', 'purchase_id' => Pg::orderId($byId)]), 'HT로 시작하는 주문번호');
+        self::assertOk($this->_changeStatus($byId, 'DONE', ['purchase_srl' => '', 'purchase_id' => PurchaseStateService::formatOrderId((int)$byId->purchase_srl)]), 'HT로 시작하는 주문번호');
         self::assertSame('DONE', Fixture::status($byId));
         self::assertError($this->_changeStatus((object)['purchase_srl' => 999999999], 'DONE'), 'msg_not_exist_data');
     }

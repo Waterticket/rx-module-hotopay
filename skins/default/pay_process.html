@@ -13,7 +13,7 @@
 </section>
 
 {@
-  $vars->order_id = str_pad($vars->order_id, 4, "0", STR_PAD_LEFT);
+  $pg_order_id = \Rhymix\Modules\Hotopay\Services\PurchaseStateService::getPgOrderId($purchase);
 }
 
 <!--@if($purchase->pay_pg == 'toss')-->
@@ -21,7 +21,7 @@
 <script>
 function openPay()
 {
-  var url = {json_encode(getNotEncodedUrl("","mid","hotopay","act","procHotopayPayStatus","pay_pg","tossbill","pay_status","success","order_id","HT".$vars->order_id), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
+  var url = {json_encode(getNotEncodedUrl("","mid","hotopay","act","procHotopayPayStatus","pay_pg","tossbill","pay_status","success","order_id",$pg_order_id), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
   location.href = url;
 }
 </script>
@@ -38,8 +38,8 @@ function openPay()
     customerKey: {json_encode('HTMEMBER' . $logged_info->member_srl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
     customerName: {json_encode($logged_info->user_name ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
     customerEmail: {json_encode($logged_info->email_address ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
-    successUrl: window.location.origin + {json_encode('/hotopay/payStatus/tossbill/success/HT' . $vars->order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
-    failUrl: window.location.origin + {json_encode('/hotopay/payStatus/tossbill/fail/HT' . $vars->order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
+    successUrl: window.location.origin + {json_encode('/hotopay/payStatus/tossbill/success/' . $pg_order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
+    failUrl: window.location.origin + {json_encode('/hotopay/payStatus/tossbill/fail/' . $pg_order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
   }).catch(function (error) {
     if (error.code === 'USER_CANCEL') {
       console.log('USER CANCEL');
@@ -60,11 +60,11 @@ function openPay()
 {
   tossPayments.requestPayment({json_encode($purchase->pay_method_korean, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape}, {
     amount: {(int)$purchase->product_purchase_price},
-    orderId: {json_encode('HT' . $vars->order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
+    orderId: {json_encode($pg_order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
     orderName: {json_encode($purchase->title, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
     customerName: {json_encode($logged_info->user_name ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
-    successUrl: window.location.origin + {json_encode('/hotopay/payStatus/toss/success/HT' . $vars->order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
-    failUrl: window.location.origin + {json_encode('/hotopay/payStatus/toss/fail/HT' . $vars->order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
+    successUrl: window.location.origin + {json_encode('/hotopay/payStatus/toss/success/' . $pg_order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
+    failUrl: window.location.origin + {json_encode('/hotopay/payStatus/toss/fail/' . $pg_order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
     <!--@if($hotopay_config->toss_payments_install_month >= 0)-->
     cardInstallmentPlan: {(int)$hotopay_config->toss_payments_install_month},
     <!--@else-->
@@ -119,18 +119,18 @@ function openPay() {
     IMP.request_pay({
         pg : {json_encode('html5_inicis.' . $hotopay_config->inicis_mid, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
         pay_method : {json_encode(substr($purchase->pay_method, 5), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
-        merchant_uid: {json_encode('HT' . $vars->order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape}, 
+        merchant_uid: {json_encode($pg_order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape}, 
         name : {json_encode($purchase->title, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
         amount : {(int)$purchase->product_purchase_price},
         buyer_email : {json_encode($logged_info->email_address ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
         buyer_name : {json_encode($logged_info->user_name ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
         buyer_tel : {json_encode(!empty($logged_info->phone_number) ? $logged_info->phone_number : '010-0000-0000', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
-        m_redirect_url : {json_encode(getNotEncodedFullUrl("","mid","hotopay","act","procHotopayPayStatus","pay_pg","inicis","pay_status","success","order_id","HT".$vars->order_id), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
+        m_redirect_url : {json_encode(getNotEncodedFullUrl("","mid","hotopay","act","procHotopayPayStatus","pay_pg","inicis","pay_status","success","order_id",$pg_order_id), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape},
     }, function (rsp) { // callback
         if (rsp.success) {
-            location.href = window.location.origin + {json_encode('/hotopay/payStatus/inicis/success/HT' . $vars->order_id . '?imp_uid=', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape} + rsp.imp_uid + '&merchant_uid=' + rsp.merchant_uid;
+            location.href = window.location.origin + {json_encode('/hotopay/payStatus/inicis/success/' . $pg_order_id . '?imp_uid=', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape} + rsp.imp_uid + '&merchant_uid=' + rsp.merchant_uid;
         } else {
-          location.href = window.location.origin + {json_encode('/hotopay/payStatus/inicis/fail/HT' . $vars->order_id . '?code=', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape}+rsp.error_code+'&message='+rsp.error_msg;
+          location.href = window.location.origin + {json_encode('/hotopay/payStatus/inicis/fail/' . $pg_order_id . '?code=', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape}+rsp.error_code+'&message='+rsp.error_msg;
         }
     });
 }
@@ -151,9 +151,9 @@ function openPay() {
   obj.PCD_PAY_TOTAL = {json_encode((string)$purchase->product_purchase_price, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
   obj.PCD_AUTH_KEY = {json_encode($purchase->pay_data->AuthKey ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
   obj.PCD_PAY_URL = {json_encode($purchase->pay_data->return_url ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
-  obj.PCD_RST_URL =  window.location.origin + {json_encode('/hotopay/payStatus/payple/success/HT' . $vars->order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
+  obj.PCD_RST_URL =  window.location.origin + {json_encode('/hotopay/payStatus/payple/success/' . $pg_order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
 
-  obj.PCD_PAY_OID = {json_encode('HT' . $vars->order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
+  obj.PCD_PAY_OID = {json_encode($pg_order_id, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
   obj.PCD_PAYER_NO = {json_encode((string)$logged_info->member_srl, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
   obj.PCD_PAYER_NAME = {json_encode($logged_info->user_name ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
   obj.PCD_PAYER_EMAIL = {json_encode($logged_info->email_address ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
@@ -175,7 +175,7 @@ function openPay() {
 <script>
 function openPay()
 {
-  var url = {json_encode(getNotEncodedUrl("","mid","hotopay","act","procHotopayPayStatus","pay_pg","n_account","pay_status","success","order_id","HT".$vars->order_id), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
+  var url = {json_encode(getNotEncodedUrl("","mid","hotopay","act","procHotopayPayStatus","pay_pg","n_account","pay_status","success","order_id",$pg_order_id), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
   location.href = url;
 }
 </script>
@@ -183,7 +183,7 @@ function openPay()
 <script>
 function openPay()
 {
-  var url = {json_encode(getNotEncodedUrl("","mid","hotopay","act","procHotopayPayStatus","pay_pg","point","pay_status","success","order_id","HT".$vars->order_id), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
+  var url = {json_encode(getNotEncodedUrl("","mid","hotopay","act","procHotopayPayStatus","pay_pg","point","pay_status","success","order_id",$pg_order_id), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
   location.href = url;
 }
 </script>
@@ -192,7 +192,7 @@ function openPay()
 <script>
 function abortPay()
 {
-  window.location = {json_encode(getNotEncodedUrl("","mid","hotopay","act","procHotopayPayStatus","pay_pg","pg","pay_status","fail","order_id","HT".$vars->order_id,"code","PAY_PROCESS_CANCELED","message","유저가 결제를 취소하였습니다."), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
+  window.location = {json_encode(getNotEncodedUrl("","mid","hotopay","act","procHotopayPayStatus","pay_pg","pg","pay_status","fail","order_id",$pg_order_id,"code","PAY_PROCESS_CANCELED","message","유저가 결제를 취소하였습니다."), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|noescape};
 }
 
 $(document).ready(function() {

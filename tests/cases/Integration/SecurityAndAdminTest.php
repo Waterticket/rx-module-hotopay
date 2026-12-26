@@ -412,6 +412,11 @@ class SecurityAndAdminTest extends TestCase
         self::assertSame([], $search('purchase_srl', "' OR 1=1"));
         self::assertSame([(int)$purchase->purchase_srl], $search('member_srl', (string)$member));
         self::assertSame([(int)$purchase->purchase_srl], $search('purchase_srl', Pg::orderId($purchase)));
+        self::assertSame([(int)$purchase->purchase_srl], $search('purchase_srl', 'HT-' . $purchase->purchase_srl));
+        $uuid = \Rhymix\Framework\Security::getRandomUUID();
+        self::assertSame([], $search('purchase_srl', $uuid));
+        Fixture::update('hotopay_purchase', 'purchase_srl', (int)$purchase->purchase_srl, ['pg_order_id' => $uuid]);
+        self::assertSame([(int)$purchase->purchase_srl], $search('purchase_srl', ' ' . strtoupper($uuid) . ' '), 'PG사 콘솔의 주문번호');
         self::assertSame([(int)$purchase->purchase_srl], $search('user_id', \MemberModel::getMemberInfoByMemberSrl($member)->user_id));
     }
 

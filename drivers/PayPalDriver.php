@@ -39,6 +39,7 @@ class PayPalDriver extends AbstractPaymentGateway
         $usdTotal = number_format($usdTotal, 2, '.', '');
 
         $order = (new \Paypal())->createOrder((object)[
+            'order_id' => \Rhymix\Modules\Hotopay\Services\PurchaseStateService::getPgOrderId($purchase),
             'purchase' => (object)['total' => $usdTotal, 'currency_code' => 'USD'],
             'items' => [
                 (object)[

@@ -530,6 +530,12 @@ class Fixture
         $payMethod = $values['pay_method'] ?? 'card';
         $driver = \Rhymix\Modules\Hotopay\Drivers\PaymentGatewayRegistry::resolveForMethod($payMethod, $isBilling === 'Y' && $payMethod !== 'point');
         $purchaseSrl = getNextSequence();
+        // 기본값은 UUID를 저장하지 않은 이전 주문이다. HP_ORDER_ID=uuid이면 새 주문과 같은 형식으로 만든다.
+        if (getenv('HP_ORDER_ID') === 'uuid' && !isset($values['extra_vars']))
+        {
+            $values['pg_order_id'] = \Rhymix\Framework\Security::getRandomUUID();
+            $values['extra_vars'] = serialize((object)['pg_order_id' => $values['pg_order_id']]);
+        }
         self::insert('hotopay_purchase', $values + [
             'purchase_srl' => $purchaseSrl, 'member_srl' => $memberSrl, 'title' => '테스트 상품', 'products' => json_encode(['t' => '테스트 상품'], JSON_UNESCAPED_UNICODE),
             'pay_method' => $payMethod, 'product_purchase_price' => $price, 'product_original_price' => $price, 'used_point' => 0, 'pay_status' => 'PENDING', 'pay_data' => '',

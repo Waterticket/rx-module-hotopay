@@ -14,7 +14,7 @@ class KakaoPay extends Hotopay {
         $config = $this->getConfig();
         $base_url = $this->_getCallbackBaseUrl();
         $purchase_data = json_decode($order->products);
-        $order_id = 'HT'.str_pad($order_srl, 4, "0", STR_PAD_LEFT);
+        $order_id = \Rhymix\Modules\Hotopay\Services\PurchaseStateService::getPgOrderId($order);
 
         $url = self::$KAKAOPAY_URL."/v1/payment/ready";
         $headers = array(
@@ -71,7 +71,7 @@ class KakaoPay extends Hotopay {
         $config = $this->getConfig();
         $oHotopayModel = getModel('hotopay');
         $purchase = $oHotopayModel->getPurchase($purchase_srl);
-        $order_id = 'HT'.str_pad($purchase_srl, 4, "0", STR_PAD_LEFT);
+        $order_id = \Rhymix\Modules\Hotopay\Services\PurchaseStateService::getPgOrderId($purchase);
         $amount = $purchase->product_purchase_price;
 
         $pay_data = json_decode($purchase->pay_data);

@@ -1,0 +1,11 @@
+<query id="getPurchaseByPgOrderId" action="select">
+	<tables>
+		<table name="hotopay_purchase" />
+	</tables>
+	<columns>
+		<column name="purchase_srl" />
+	</columns>
+	<conditions>
+		<condition operation="equal" column="pg_order_id" var="pg_order_id" notnull="notnull" />
+	</conditions>
+</query>

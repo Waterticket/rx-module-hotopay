@@ -14,6 +14,7 @@
 	<column name="used_point" var="used_point" />
 	<column name="pay_status" var="pay_status" />
 	<column name="pay_data" var="pay_data" />
+	<column name="pg_order_id" var="pg_order_id" />
 	<column name="is_billing" var="is_billing" />
 	<column name="reward_point" var="reward_point" />
 	<column name="extra_vars" var="extra_vars" />

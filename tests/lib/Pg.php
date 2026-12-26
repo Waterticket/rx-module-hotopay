@@ -22,7 +22,7 @@ class Pg
 
     public static function orderId(object $purchase): string
     {
-        return PurchaseStateService::formatOrderId((int)$purchase->purchase_srl);
+        return PurchaseStateService::getPgOrderId($purchase);
     }
 
     /** 결제창에서 돌아온 요청 변수 */

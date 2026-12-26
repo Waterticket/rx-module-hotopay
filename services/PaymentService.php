@@ -33,9 +33,8 @@ class PaymentService
      */
     public function processPayStatus(object $vars, ?object $loggedInfo, object $config): \BaseObject
     {
-        $orderId = $vars->order_id ?? null;
-        $purchaseSrl = is_string($orderId) && preg_match('/^HT[0-9]{4,18}$/D', $orderId) ? (int)substr($orderId, 2) : 0;
-        if (!$purchaseSrl || PurchaseStateService::formatOrderId($purchaseSrl) !== $orderId)
+        $purchaseSrl = PurchaseStateService::findPurchaseSrl($vars->order_id ?? null);
+        if (!$purchaseSrl)
         {
             return new \BaseObject(-1, '잘못된 주문번호입니다.');
         }
@@ -65,9 +64,13 @@ class PaymentService
      *
      * @param object|array $payload
      */
-    private function _storeResult(string $orderId, $payload): \BaseObject
+    private function _storeResult(object $purchase, $payload): \BaseObject
     {
-        $_SESSION['hotopay_' . $orderId] = (object)$payload;
+        $orderId = PurchaseStateService::getPgOrderId($purchase);
+        $payload = (object)$payload;
+        // 결과 화면에는 PG 주문번호 대신 회원이 주문 목록에서 보는 번호를 표시한다.
+        $payload->orderId = PurchaseStateService::formatOrderId((int)$purchase->purchase_srl);
+        $_SESSION['hotopay_' . $orderId] = $payload;
         $output = new \BaseObject();
         $output->add('order_id', $orderId);
         return $output;
@@ -96,9 +99,8 @@ class PaymentService
             return new \BaseObject(-1, '잘못된 접근입니다.');
         }
 
-        return $this->_storeResult($vars->order_id, [
+        return $this->_storeResult($purchase, [
             'p_status' => 'failed',
-            'orderId' => $vars->order_id,
             'code' => $isCancelRequest ? 'CANCELED' : $code,
             // 주소에 포함된 값을 스킨에서 그대로 출력하므로 여기서 이스케이프한다.
             'message' => escape(mb_substr($message, 0, 300), false),
@@ -153,7 +155,7 @@ class PaymentService
         if (!$output->toBool())
         {
             // 이미 승인된 결제를 다시 시도하지 않도록 결제창을 막는다.
-            $this->_storeResult($vars->order_id, ['p_status' => 'failed', 'orderId' => $vars->order_id, 'code' => 'ORDER_UPDATE_FAILED', 'message' => '주문을 처리하지 못했습니다. 관리자에게 문의해주세요.']);
+            $this->_storeResult($purchase, ['p_status' => 'failed', 'code' => 'ORDER_UPDATE_FAILED', 'message' => '주문을 처리하지 못했습니다. 관리자에게 문의해주세요.']);
             $this->_notificationService->alertManualReview($purchaseSrl, sprintf('PG사의 결제 결과(%s)를 주문에 반영하지 못했습니다. PG사에서 실제 결제 여부를 확인해주세요.', $data['outcome']));
             return $output;
         }
@@ -167,7 +169,7 @@ class PaymentService
         ];
         ModuleHandler::triggerCall('hotopay.updatePurchaseStatus', 'after', $triggerObj);
 
-        return $this->_storeResult($vars->order_id, $data['session_payload']);
+        return $this->_storeResult($purchase, $data['session_payload']);
     }
 
     /** 결제되었을 수 있지만 승인 결과를 알 수 없는 주문을 그대로 두고 관리자에게 알린다. */

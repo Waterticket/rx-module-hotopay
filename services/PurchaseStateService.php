@@ -49,7 +49,42 @@ class PurchaseStateService
         return preg_match('/^HTR([0-9]{1,18})D[0-9]{8}$/D', $orderId, $matches) ? (int)$matches[1] : 0;
     }
 
-    /** PG에 전달한 주문번호를 반환한다. 정기결제 갱신 주문은 extra_vars에 저장된 번호를 사용한다. */
+    /**
+     * 화면에 표시하는 주문번호(HT)나 PG에 전달한 UUID로 주문을 찾아 purchase_srl을 반환한다. 찾을 수 없으면 0을 반환한다.
+     *
+     * UUID를 사용하는 주문도 HT 번호로 찾을 수 있으므로, 결제를 승인하거나 웹훅을 처리할 때는 getPgOrderId()와 일치하는지 확인해야 한다.
+     *
+     * @param mixed $orderId
+     */
+    public static function findPurchaseSrl($orderId): int
+    {
+        if (!is_string($orderId))
+        {
+            return 0;
+        }
+        if (preg_match('/^HT[0-9]{4,18}$/D', $orderId))
+        {
+            $purchaseSrl = (int)substr($orderId, 2);
+            return self::formatOrderId($purchaseSrl) === $orderId ? $purchaseSrl : 0;
+        }
+        if (!preg_match('/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/D', $orderId))
+        {
+            return 0;
+        }
+
+        $output = executeQuery('hotopay.getPurchaseByPgOrderId', ['pg_order_id' => $orderId]);
+        if (!$output->toBool())
+        {
+            throw new \Rhymix\Framework\Exceptions\QueryError($output->getMessage());
+        }
+        return (int)($output->data->purchase_srl ?? 0);
+    }
+
+    /**
+     * PG에 전달한 주문번호를 반환한다.
+     *
+     * 새 주문의 UUID와 정기결제 갱신 번호는 extra_vars에 저장되어 있다. 저장된 번호가 없는 이전 주문은 HT 번호를 사용한다.
+     */
     public static function getPgOrderId(object $purchase): string
     {
         $extraVars = is_string($purchase->extra_vars ?? null) ? @unserialize($purchase->extra_vars, ['allowed_classes' => ['stdClass']]) : null;

@@ -26,7 +26,7 @@ class OrderService
     /**
      * 주문을 생성한다.
      *
-     * 성공하면 order_id(결제 번호), order_name, json_response(위젯에 전달할 추가 값) 변수를 가진 객체를 반환한다.
+     * 성공하면 order_id(결제 번호), pg_order_id(PG에 전달할 주문번호), order_name, json_response(위젯에 전달할 추가 값) 변수를 가진 객체를 반환한다.
      */
     public function createOrder(object $vars, ?object $loggedInfo, object $config): \BaseObject
     {
@@ -93,6 +93,13 @@ class OrderService
             'reward_point' => (new \HotopayLicenseValidator())->validate($config->hotopay_license_key) ? (int)round($config->purchase_reward_point_percent * $totalPrice) : 0,
         ];
 
+        // 모듈을 업데이트하기 전에는 UUID로 주문을 찾을 수 없으므로 HT 주문번호를 그대로 사용한다.
+        if (\DB::getInstance()->isColumnExists('hotopay_purchase', 'pg_order_id'))
+        {
+            $purchase->pg_order_id = \Rhymix\Framework\Security::getRandomUUID();
+            $purchase->extra_vars = serialize((object)['use_point' => $order->use_point, 'pg_order_id' => $purchase->pg_order_id]);
+        }
+
         $purchase->pay_pg = PaymentGatewayRegistry::resolveForPurchase($purchase)->getCode();
 
         $stateService = new PurchaseStateService();
@@ -118,6 +125,7 @@ class OrderService
 
         $result = new \BaseObject();
         $result->add('order_id', $purchase->purchase_srl);
+        $result->add('pg_order_id', PurchaseStateService::getPgOrderId($purchase));
         $result->add('order_name', $purchase->title);
         $result->add('json_response', $prepareOutput->data['json_response'] ?? []);
         return $result;
@@ -421,17 +429,12 @@ class OrderService
     /** 결제창 스킨에 전달할 주문 정보를 purchase 변수로 반환한다. */
     public function buildPayProcessViewData(int $orderId, object $loggedInfo, object $config): \BaseObject
     {
-        if (!empty($_SESSION['hotopay_' . PurchaseStateService::formatOrderId($orderId)]))
-        {
-            return new \BaseObject(-1, '이미 진행된 결제입니다.');
-        }
-
         $purchase = HotopayModel::getPurchase($orderId);
         if (empty($purchase->purchase_srl) || empty($loggedInfo->member_srl) || $purchase->member_srl != $loggedInfo->member_srl)
         {
             return new \BaseObject(-1, '결제 실패. (CODE: -1000)');
         }
-        if ($purchase->pay_status !== 'PENDING')
+        if ($purchase->pay_status !== 'PENDING' || !empty($_SESSION['hotopay_' . PurchaseStateService::getPgOrderId($purchase)]))
         {
             return new \BaseObject(-1, '이미 진행된 결제입니다.');
         }

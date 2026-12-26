@@ -38,12 +38,6 @@ abstract class AbstractPaymentGateway implements PaymentGatewayInterface
         return 'HT' . str_pad((string)$purchaseSrl, 4, '0', STR_PAD_LEFT);
     }
 
-    /** 주문번호가 올바르지 않으면 0을 반환한다. */
-    protected function parsePurchaseSrl(string $orderId): int
-    {
-        return preg_match('/^HT[0-9]{4,18}$/D', $orderId) ? (int)substr($orderId, 2) : 0;
-    }
-
     protected function isLicenseValid(object $config): bool
     {
         return (bool)(new \HotopayLicenseValidator())->validate($config->hotopay_license_key ?? '');
@@ -112,7 +106,7 @@ abstract class AbstractPaymentGateway implements PaymentGatewayInterface
             return null;
         }
 
-        $purchaseSrl = is_string($orderId) ? $this->parsePurchaseSrl($orderId) : 0;
+        $purchaseSrl = PurchaseStateService::findPurchaseSrl($orderId);
         $purchase = $purchaseSrl ? HotopayModel::getPurchase($purchaseSrl) : null;
         return empty($purchase->purchase_srl) || !$this->isOrderId($orderId, $purchase) ? null : $purchase;
     }

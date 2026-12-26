@@ -309,7 +309,7 @@ class OrderFlowTest extends TestCase
         $controller = \HotopayController::getInstance();
         $controller->procHotopayOrderProcess();
         $purchase = Fixture::purchasesOf($user->member_srl)[0];
-        self::assertSame([PurchaseStateService::formatOrderId((int)$purchase->purchase_srl), '테스트 상품'], [$controller->get('order_id'), $controller->get('order_name')]);
+        self::assertSame([$purchase->pg_order_id, '테스트 상품'], [$controller->get('order_id'), $controller->get('order_name')]);
         self::assertSame('/hotopay/payStatus/toss/success/' . $controller->get('order_id'), $controller->get('success_url'));
     }
 

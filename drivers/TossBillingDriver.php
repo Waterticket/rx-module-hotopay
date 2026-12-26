@@ -49,7 +49,7 @@ class TossBillingDriver extends AbstractPaymentGateway
             return new \BaseObject(-1, '결제를 진행할 수 없습니다. 관리자에게 문의해주세요.');
         }
 
-        $orderId = $this->formatOrderId((int)$purchase->purchase_srl);
+        $orderId = \Rhymix\Modules\Hotopay\Services\PurchaseStateService::getPgOrderId($purchase);
         return $this->successResult([
             'pay_data' => '',
             'json_response' => [
@@ -99,7 +99,9 @@ class TossBillingDriver extends AbstractPaymentGateway
                 $subscription->item_name = sprintf('%s #%d', $purchase->title, $subscription->subscription_srl);
                 HotopayModel::insertSubscription($subscription);
 
-                $attempt = (object)['subscription_srl' => $subscription->subscription_srl, 'price' => $item->purchase_price, 'http_code' => null, 'payment' => null];
+                // 상품마다 따로 결제하므로 주문의 PG 주문번호와 다른 번호를 사용한다. 토스는 짧은 주문번호를 거절한다.
+                $subscription->pg_order_id = \Rhymix\Framework\Security::getRandomUUID();
+                $attempt = (object)['subscription_srl' => $subscription->subscription_srl, 'order_id' => $subscription->pg_order_id, 'price' => $item->purchase_price, 'http_code' => null, 'payment' => null];
                 $attempts[] = $attempt;
                 HotopayModel::updatePurchaseItemSubscriptionSrl($item->item_srl, $subscription->subscription_srl);
 
@@ -231,7 +233,7 @@ class TossBillingDriver extends AbstractPaymentGateway
 
             $payments[] = [
                 'subscription_srl' => $attempt->subscription_srl,
-                'orderId' => isset($attempt->payment->purchase_srl) ? $this->formatOrderId((int)$attempt->payment->purchase_srl) : null,
+                'orderId' => $attempt->order_id,
                 'paymentKey' => $attempt->payment->paymentKey ?? null,
                 'amount' => $attempt->price,
                 'charged' => $isCharged,

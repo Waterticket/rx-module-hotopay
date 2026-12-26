@@ -280,6 +280,7 @@ class PgDriversUnitTest extends TestCase
         $requests = MockPgServer::requests(Pg::TOSS_BILLING . 'BILLINGKEY' . $keyIdx);
         self::assertSame(['HTMEMBER' . $member, 'HTMEMBER' . $member], array_map(fn($request) => $request->json->customerKey, $requests));
         self::assertSame('Basic ' . base64_encode('test_sk_BILLINGSECRET:'), $requests[0]->headers['authorization'], '정기결제용 키를 사용한다');
+        self::assertSame([36, 36, 2], [...array_map(fn($request) => strlen($request->json->orderId), $requests), count(array_unique(array_map(fn($request) => $request->json->orderId, $requests)))], '상품마다 다른 UUID로 결제한다');
     }
 
     public function testTossBillingIssuesKeyForOwner(): void
@@ -361,6 +362,8 @@ class PgDriversUnitTest extends TestCase
             Pg::onTossBilling('BILLINGKEY' . $keyIdx, 1000, 'bp1');
             MockPgServer::on('POST', Pg::TOSS_BILLING . 'BILLINGKEY' . $keyIdx, $chargeStatus, ['message' => '오류'], $options);
             MockPgServer::on('POST', Pg::TOSS . 'bp1/cancel', $cancelStatus, ['status' => 'CANCELED']);
+            // 응답을 받지 못하면 주문번호로 조회하며, 조회도 실패한 경우이다.
+            MockPgServer::on('GET', '#^' . preg_quote(Pg::TOSS) . 'orders/[0-9a-f-]{36}$#', 500);
             $output = self::_approve('tossbill', $purchase, Pg::vars($purchase, 'tossbill'));
             self::assertSame(['FAILED', true], [$output->data['outcome'] ?? null, $output->data['compensation_failed'] ?? null], $name);
             self::assertTrue(json_decode($output->data['pay_data'])->compensation_failed, '관리자가 확인할 수 있도록 저장한다');

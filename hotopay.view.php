@@ -215,7 +215,8 @@ class HotopayView extends Hotopay
 		$pay_data = (object)$_SESSION['hotopay_'.$order_id];
 		Context::set('pay_data', $pay_data);
 
-		$purchase = preg_match('/^HT[0-9]{4,18}$/D', $order_id) ? HotopayModel::getPurchase((int)substr($order_id, 2)) : null;
+		$purchase_srl = \Rhymix\Modules\Hotopay\Services\PurchaseStateService::findPurchaseSrl($order_id);
+		$purchase = $purchase_srl ? HotopayModel::getPurchase($purchase_srl) : null;
 		$logged_info = Context::get('logged_info');
 		if(!empty($purchase->purchase_srl) && (!$logged_info || (int)$purchase->member_srl === (int)$logged_info->member_srl || ($logged_info->is_admin ?? 'N') === 'Y'))
 		{

@@ -203,7 +203,7 @@ class Payple extends Hotopay {
 
         $auth = json_decode($purchase->pay_data ?? '');
         if (!self::sameAmount($vars->PCD_PAY_TOTAL ?? null, $purchase->product_purchase_price)
-            || ($vars->PCD_PAY_OID ?? '') !== 'HT'.str_pad($purchase->purchase_srl, 4, '0', STR_PAD_LEFT)
+            || ($vars->PCD_PAY_OID ?? '') !== \Rhymix\Modules\Hotopay\Services\PurchaseStateService::getPgOrderId($purchase)
             || !is_string($auth->AuthKey ?? null) || !is_string($vars->PCD_AUTH_KEY)
             || !hash_equals($auth->AuthKey, $vars->PCD_AUTH_KEY))
         {
@@ -236,7 +236,7 @@ class Payple extends Hotopay {
 
         // The payment is already captured at this point, so a mismatch needs a manual review.
         $mismatch = null;
-        if (($output->PCD_PAY_OID ?? '') !== 'HT'.str_pad($purchase->purchase_srl, 4, '0', STR_PAD_LEFT)
+        if (($output->PCD_PAY_OID ?? '') !== \Rhymix\Modules\Hotopay\Services\PurchaseStateService::getPgOrderId($purchase)
             || (string) ($output->PCD_PAYER_NO ?? '') !== (string) $purchase->member_srl
             || ($output->PCD_PAY_TYPE ?? '') !== substr($purchase->pay_method, 6)
             || ($output->PCD_PAYER_ID ?? '') !== $PCD_PAYER_ID)

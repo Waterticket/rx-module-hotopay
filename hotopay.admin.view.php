@@ -247,6 +247,13 @@ class HotopayAdminView extends Hotopay
 			switch($search_target)
 			{
 				case 'purchase_srl':
+					// PG사 콘솔에 표시되는 UUID 주문번호로도 검색할 수 있다.
+					if (preg_match('/^[0-9a-f-]{36}$/i', trim($search_keyword)))
+					{
+						$args->purchase_srl = \Rhymix\Modules\Hotopay\Services\PurchaseStateService::findPurchaseSrl(strtolower(trim($search_keyword))) ?: -1;
+						break;
+					}
+					// HT 번호는 회원번호와 같이 숫자만 추출하여 검색한다.
 				case 'member_srl':
 					$args->{$search_target} = preg_replace('/[^0-9]/', '', $search_keyword) ?: -1; // 빈 조건은 무시되어 전체 목록이 조회되므로 존재하지 않는 번호를 사용
 					break;

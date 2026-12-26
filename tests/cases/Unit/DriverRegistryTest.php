@@ -160,14 +160,13 @@ class DriverRegistryTest extends TestCase
 
         $driver = PaymentGatewayRegistry::getByCode('toss');
         $format = Fixture::accessible(new \ReflectionMethod($driver, 'formatOrderId'));
-        $parse = Fixture::accessible(new \ReflectionMethod($driver, 'parsePurchaseSrl'));
         foreach ([1, 999, 1000, 123456789012345678] as $srl)
         {
-            self::assertSame($srl, $parse->invoke($driver, $format->invoke($driver, $srl)));
+            self::assertSame($srl, PurchaseStateService::findPurchaseSrl($format->invoke($driver, $srl)));
         }
-        foreach (['', 'HT', 'HT123', 'ht1234', '1234', 'HT-123', 'HT12a4', 'HT1234 ', "HT1234\n", ' HT1234', 'HT1234;DROP', 'HT1234567890123456789', 'HTR1D20260101', 'HT１２３４'] as $orderId)
+        foreach (['', 'HT', 'HT123', 'ht1234', '1234', 'HT-123', 'HT12a4', 'HT1234 ', "HT1234\n", ' HT1234', 'HT1234;DROP', 'HT1234567890123456789', 'HTR1D20260101', 'HT１２３４', 'HT00001234', null, ['HT1234'], '11111111-2222-4333-8444-555555555555', '11111111-2222-4333-8444-55555555555', "' OR 1=1"] as $orderId)
         {
-            self::assertSame(0, $parse->invoke($driver, $orderId), '잘못된 주문번호: ' . json_encode($orderId));
+            self::assertSame(0, PurchaseStateService::findPurchaseSrl($orderId), '잘못된 주문번호: ' . json_encode($orderId));
         }
         foreach (['HTR1D2026010', 'HTR1D202601011', 'HTRD20260101', "HTR1D20260101\n", 'HTRxD20260101', 'HT1234'] as $orderId)
         {

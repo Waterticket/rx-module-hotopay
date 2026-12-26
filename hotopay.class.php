@@ -514,6 +514,8 @@ class Hotopay extends ModuleObject
 		if(!$oDB->isColumnExists("hotopay_purchase","reward_point")) return true;
 		if(!$oDB->isColumnExists("hotopay_purchase","used_point")) return true;
 		if(!$oDB->isColumnExists("hotopay_purchase","pay_pg")) return true;
+		if(!$oDB->isColumnExists("hotopay_purchase","pg_order_id")) return true;
+		if(!$oDB->isIndexExists("hotopay_purchase","unique_pg_order_id")) return true;
 
 		$config = $this->getConfig();
 		if (self::HOTOPAY_NEEDED_DB_VERSION > $config->hotopay_db_version)
@@ -669,6 +671,17 @@ class Hotopay extends ModuleObject
 		if(!$oDB->isColumnExists("hotopay_purchase","pay_pg"))
 		{
 			$oDB->addColumn('hotopay_purchase',"pay_pg","varchar",20,"",true,"pay_method");
+		}
+
+		// 기존 주문은 PG에 HT 주문번호로 등록되어 있으므로 값을 채우지 않고 NULL로 둔다.
+		if(!$oDB->isColumnExists("hotopay_purchase","pg_order_id"))
+		{
+			$oDB->addColumn('hotopay_purchase',"pg_order_id","varchar",64,null,false,"iamport_uid");
+		}
+
+		if(!$oDB->isIndexExists("hotopay_purchase","unique_pg_order_id"))
+		{
+			$oDB->addIndex('hotopay_purchase',"unique_pg_order_id","pg_order_id",true);
 		}
 
 		$config = $this->getConfig();

@@ -86,7 +86,7 @@ class Paypal extends Hotopay {
 
     public function createOrder($order, $order_srl)
     {
-        $order_id = 'HT'.str_pad($order_srl, 4, "0", STR_PAD_LEFT);
+        $order_id = $order->order_id ?? \Rhymix\Modules\Hotopay\Services\PurchaseStateService::formatOrderId((int)$order_srl);
         $accessToken = $this->getAccessToken();
         $base_url = $this->_getCallbackBaseUrl();
         $post_field = array(

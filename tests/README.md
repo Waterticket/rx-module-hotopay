@@ -26,6 +26,7 @@ php modules/hotopay/tests/run.php Concurrency   # 파일 이름으로 고르기
 | `Unit/PgDriversUnitTest` | PG 드라이버 8종의 승인 검증, 응답 유실, 위조된 웹훅 |
 | `Integration/OrderFlowTest` | 수량·금액·세금 계산, 재고와 포인트 차감, 실패한 주문의 반환, 빌링키 소유권 |
 | `Integration/PaymentAndWebhookTest` | 결제창에서 돌아온 요청과 웹훅이 주문에 반영되는 과정, 다른 PG를 이용한 공격, 결과를 알 수 없는 결제 |
+| `Integration/PgOrderIdTest` | 새 주문은 UUID로, 이전 주문은 HT 번호로 결제·취소·환불·웹훅이 처리되는가 |
 | `Integration/StateMachineAndRefundTest` | 모든 상태 변경 조합, 지급과 회수를 한 번만 하는가, 만료 시각, 환불 재시도, 트랜잭션 롤백 |
 | `Integration/ConcurrencyTest` | 프로세스 6~8개가 동시에 요청해도 중복 지급이나 초과 판매가 없는가 |
 | `Integration/NotificationTest` | 관리자 알림을 실제 최고관리자 또는 설정한 회원에게 보내는가 |
@@ -53,6 +54,7 @@ HP_DB_NAME=rhymix_test HP_DB_PASS=비밀번호 bash modules/hotopay/tests/ci.sh
 | `HP_DB_USER` / `HP_DB_PASS` | `root` / 없음 | DB 계정 |
 | `HP_DB_NAME` / `HP_DB_PREFIX` | `rhymix_test` / `rx_` | 비어 있는 DB의 이름과 테이블 접두사 |
 | `HP_CACHE` | 사이트 설정 | `off` 또는 `memcached`. 이 프로세스에서만 바뀝니다. |
+| `HP_ORDER_ID` | 없음 | `uuid`이면 테스트용 주문을 UUID 주문번호로 만듭니다. 기본값은 이전 버전에서 만든 HT 주문입니다. |
 | `HP_CACHE_SERVER` | `memcached://127.0.0.1:11211` | `HP_CACHE=memcached`일 때 접속할 서버. 접속할 수 없으면 실패합니다. |
 
 PHP 확장 `pdo_mysql`, `mbstring`, `simplexml`, `json`, `curl`, `sodium`, `gd`, `openssl`이 필요합니다. 크론은 root로 실행할 수

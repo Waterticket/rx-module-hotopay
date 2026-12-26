@@ -39,7 +39,7 @@ class TossDriver extends AbstractPaymentGateway
 
     public function prepareOrder(object $purchase, object $vars, object $loggedInfo, object $config): \BaseObject
     {
-        $orderId = $this->formatOrderId((int)$purchase->purchase_srl);
+        $orderId = \Rhymix\Modules\Hotopay\Services\PurchaseStateService::getPgOrderId($purchase);
         return $this->successResult([
             'pay_data' => '',
             'json_response' => [
