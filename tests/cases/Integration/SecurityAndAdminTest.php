@@ -2,8 +2,11 @@
 
 namespace Rhymix\Modules\Hotopay\Tests\Cases\Integration;
 
+use Rhymix\Modules\Hotopay\Services\OrderService;
 use Rhymix\Modules\Hotopay\Services\PaymentService;
+use Rhymix\Modules\Hotopay\Services\PurchaseStateService;
 use Rhymix\Modules\Hotopay\Tests\Lib\Fixture;
+use Rhymix\Modules\Hotopay\Tests\Lib\License;
 use Rhymix\Modules\Hotopay\Tests\Lib\MockPgServer;
 use Rhymix\Modules\Hotopay\Tests\Lib\Pg;
 use Rhymix\Modules\Hotopay\Tests\Lib\Runtime;
@@ -248,7 +251,7 @@ class SecurityAndAdminTest extends TestCase
         foreach ([[array_fill_keys($secrets, ''), $saved], [[], $saved], [array_fill_keys($secrets, 'NEW'), array_fill_keys($secrets, 'NEW')]] as [$submitted, $expected])
         {
             Fixture::setConfig($saved);
-            Fixture::actAs(Fixture::ADMIN_SRL);
+            Fixture::actAs(Fixture::adminSrl());
             Fixture::request($submitted + $public);
             self::assertSame(null, \HotopayAdminController::getInstance()->$action());
             $config = (array)Fixture::config();
@@ -262,7 +265,7 @@ class SecurityAndAdminTest extends TestCase
         $member = Fixture::member();
         $model = \HotopayModel::getInstance();
         $call = function (string $action, array $vars) {
-            Fixture::actAs(Fixture::ADMIN_SRL);
+            Fixture::actAs(Fixture::adminSrl());
             Fixture::request($vars);
             \HotopayAdminController::getInstance()->$action();
         };
@@ -380,17 +383,17 @@ class SecurityAndAdminTest extends TestCase
             ['dispHotopayAdminDeleteBillingKey', ['key_idx' => $keyIdx], true],
         ] as [$action, $vars, $isReflected])
         {
-            $html = self::_render('HotopayAdminView', $action, $vars, Fixture::ADMIN_SRL);
+            $html = self::_render('HotopayAdminView', $action, $vars, Fixture::adminSrl());
             self::_assertSafe($html, $action);
             self::assertSame($isReflected, str_contains($html, 'hpxss'), $action . '에 공격 문자열이 표시되어야 검증에 의미가 있다');
             self::assertNotContains($encrypted, $html, $action . ' 암호화된 빌링키 전체');
         }
 
-        $html = self::_render('HotopayAdminView', 'dispHotopayAdminPurchaseList', ['search_target' => 'member_srl', 'search_keyword' => (string)$member], Fixture::ADMIN_SRL);
+        $html = self::_render('HotopayAdminView', 'dispHotopayAdminPurchaseList', ['search_target' => 'member_srl', 'search_keyword' => (string)$member], Fixture::adminSrl());
         self::assertContains('CANCEL_UNPAID', $html, '승인 결과를 알 수 없는 주문의 취소 버튼');
         self::assertContains(Pg::orderId($unknown), $html);
         // 검색어도 화면에 다시 표시된다.
-        self::_assertSafe(self::_render('HotopayAdminView', 'dispHotopayAdminPurchaseList', ['search_target' => 'nick_name', 'search_keyword' => self::XSS], Fixture::ADMIN_SRL), '검색어');
+        self::_assertSafe(self::_render('HotopayAdminView', 'dispHotopayAdminPurchaseList', ['search_target' => 'nick_name', 'search_keyword' => self::XSS], Fixture::adminSrl()), '검색어');
     }
 
     public function testAdminSearch(): void
@@ -398,7 +401,7 @@ class SecurityAndAdminTest extends TestCase
         $member = Fixture::member();
         $purchase = Fixture::purchase($member);
         $search = function (string $target, string $keyword): array {
-            self::_render('HotopayAdminView', 'dispHotopayAdminPurchaseList', ['search_target' => $target, 'search_keyword' => $keyword], Fixture::ADMIN_SRL);
+            self::_render('HotopayAdminView', 'dispHotopayAdminPurchaseList', ['search_target' => $target, 'search_keyword' => $keyword], Fixture::adminSrl());
             return array_map(fn($row) => (int)$row->purchase_srl, array_values(\Context::get('purchase_list')));
         };
         foreach (['user_id', 'nick_name', 'user_name', 'email_address', 'phone_number'] as $target)
@@ -505,6 +508,142 @@ class SecurityAndAdminTest extends TestCase
             \Context::set('hotopay_config', Fixture::config());
             self::assertOk($controller->procHotopayPayProcess() ?? new \BaseObject(), $method);
             self::_assertSafe(self::_compile($controller), '결제 진행 화면 ' . $method);
+        }
+    }
+
+    public function testIndexIsAdminOnly(): void
+    {
+        $html = self::_render('HotopayView', 'dispHotopayIndex', [], Fixture::adminSrl());
+        self::assertContains('HotoPay 인덱스 페이지', $html, '회원 번호와 상관없이 최고관리자에게 표시한다');
+        foreach ([Fixture::member(), null] as $memberSrl)
+        {
+            Fixture::actAs($memberSrl);
+            self::assertThrows(\Rhymix\Framework\Exception::class, fn() => \HotopayView::getInstance()->dispHotopayIndex(), $memberSrl ? '일반 회원' : '비회원');
+        }
+    }
+
+    // ---- 결제 결과 화면의 적립 포인트 안내 ----
+
+    /** @param ?int $memberSrl 화면을 여는 회원. null이면 비회원 */
+    private static function _renderResult(object $purchase, ?int $memberSrl): string
+    {
+        \Context::set('purchase', null);
+        return self::_render('HotopayView', 'dispHotopayOrderResult', ['order_id' => Pg::orderId($purchase)], (int)$memberSrl);
+    }
+
+    public function testOrderResultShowsRewardPoint(): void
+    {
+        $member = Fixture::member();
+        foreach ([
+            ['card', 1500, 'DONE', '적립해드렸습니다', '적립해드리겠습니다'],
+            ['v_account', 1500, 'WAITING_FOR_DEPOSIT', '적립해드리겠습니다', '적립해드렸습니다'],
+            ['n_account', 1500, 'WAITING_FOR_DEPOSIT', '적립해드리겠습니다', '적립해드렸습니다'],
+            ['card', 0, 'DONE', '구매가 완료되었습니다', 'Swal.fire'],
+        ] as [$method, $rewardPoint, $status, $expected, $unexpected])
+        {
+            $purchase = Fixture::purchase($member, ['pay_method' => $method, 'reward_point' => $rewardPoint, 'pay_data' => $method === 'n_account' ? '{"depositor_name":"홍길동"}' : '']);
+            $payment = ['method' => $method === 'card' ? '카드' : '가상계좌', 'status' => $status];
+            if ($method === 'v_account')
+            {
+                $payment['virtualAccount'] = ['bank' => '테스트', 'accountNumber' => '123', 'customerName' => '홍길동', 'dueDate' => date('c', time() + 86400)];
+            }
+            MockPgServer::on('POST', Pg::TOSS . 'pay_' . $purchase->purchase_srl, 200, Pg::tossPayment($purchase, $payment));
+            $vars = $method === 'n_account' ? Pg::vars($purchase, 'n_account') : Pg::tossVars($purchase);
+            self::assertOk((new PaymentService())->processPayStatus($vars, Fixture::actAs($member), Fixture::config()), $method);
+            self::assertSame($status, Fixture::status($purchase));
+
+            $html = self::_renderResult($purchase, $member);
+            self::assertContains($expected, $html, "{$method} {$rewardPoint}");
+            self::assertNotContains($unexpected, $html, "{$method} {$rewardPoint}");
+            self::assertSame($rewardPoint > 0, str_contains($html, '"1,500"'), "{$method} {$rewardPoint} 적립 포인트");
+        }
+        self::assertSame(1500, Fixture::point($member), '입금 대기 주문의 포인트는 아직 적립하지 않는다');
+    }
+
+    /** 라이선스가 없으면 포인트를 적립하지 않으므로, 적립했다고 안내하거나 환불할 때 회수하면 안 된다. */
+    public function testRewardPointRequiresLicense(): void
+    {
+        $product = Fixture::product();
+        $option = Fixture::option($product);
+        foreach (['유효' => ['+1 year', 100, 1100], '만료' => ['-1 day', 0, 1000]] as $name => [$expiry, $rewardPoint, $paidPoint])
+        {
+            $member = Fixture::member(1000);
+            Fixture::setConfig(['purchase_reward_point_percent' => 0.1, 'hotopay_license_key' => License::issue(expiry: $expiry)]);
+            $vars = (object)['pay_method' => 'n_account', 'purchase_info' => [['product_srl' => (string)$product, 'option_srl' => (string)$option]]];
+            self::assertOk((new OrderService())->createOrder($vars, Fixture::actAs($member), Fixture::config()), $name);
+            $purchase = Fixture::purchasesOf($member)[0];
+            self::assertSame($rewardPoint, (int)$purchase->reward_point, $name);
+
+            self::assertOk((new PaymentService())->processPayStatus(Pg::vars($purchase, 'n_account'), Fixture::actAs($member), Fixture::config()), $name);
+            self::assertSame($rewardPoint > 0, str_contains(self::_renderResult($purchase, $member), 'Swal.fire'), $name . ' 적립 안내');
+            self::assertOk((new PurchaseStateService())->activatePurchase((int)$purchase->purchase_srl), $name);
+            self::assertSame($paidPoint, Fixture::point($member), $name . ' 결제 후');
+            self::assertOk((new PurchaseStateService())->refundPurchase((int)$purchase->purchase_srl), $name);
+            self::assertSame(['REFUNDED', 1000], [Fixture::status($purchase), Fixture::point($member)], $name . ' 환불 후');
+        }
+    }
+
+    /** 세션에 결제 결과가 남아 있어도 다른 회원으로 로그인했으면 주문 정보를 전달하지 않는다. */
+    public function testOrderResultPurchaseOwner(): void
+    {
+        $owner = Fixture::member();
+        $purchase = Fixture::purchase($owner, ['pay_status' => 'DONE', 'reward_point' => 1500]);
+        $_SESSION['hotopay_' . Pg::orderId($purchase)] = (object)['p_status' => 'success', 'method' => 'point', 'orderId' => Pg::orderId($purchase), 'product_title' => '상품', 'amount' => 0];
+        foreach ([[$owner, true], [Fixture::adminSrl(), true], [null, true], [Fixture::member(), false]] as [$viewer, $isShown])
+        {
+            $html = self::_renderResult($purchase, $viewer);
+            self::assertSame([$isShown, $isShown], [str_contains($html, '적립해드렸습니다'), (\Context::get('purchase')->purchase_srl ?? null) == $purchase->purchase_srl], '화면을 연 회원: ' . json_encode($viewer));
+            self::assertContains('구매가 완료되었습니다', $html);
+        }
+    }
+
+    /** 이전 버전이 세션에 배열로 저장한 실패 결과. PHP 경고가 나면 러너가 실패로 센다. */
+    public function testOrderResultOfArrayPayload(): void
+    {
+        $member = Fixture::member();
+        $purchase = Fixture::purchase($member, ['pay_status' => 'FAILED', 'reward_point' => 1500]);
+        $orderId = Pg::orderId($purchase);
+        foreach ([
+            [['code' => 'REJECT', 'message' => '한도 초과'], ['구매를 실패하였습니다', 'REJECT', '한도 초과']],
+            [['status' => 'CANCELED'], ['구매를 취소하였습니다', 'FAILED_PURCHASE']],
+            [[], ['구매를 실패하였습니다', '결제를 실패하였습니다.']],
+        ] as [$payload, $expected])
+        {
+            $_SESSION['hotopay_' . $orderId] = $payload + ['p_status' => 'failed', 'orderId' => $orderId];
+            $html = self::_renderResult($purchase, $member);
+            self::assertSame('order_failed', preg_replace('/\.html$/', '', \HotopayView::getInstance()->getTemplateFile()));
+            foreach ([$orderId, ...$expected] as $text)
+            {
+                self::assertContains($text, $html);
+            }
+            self::assertNotContains('Swal.fire', $html, '실패한 주문에는 적립 안내를 표시하지 않는다');
+        }
+    }
+
+    public function testOrderResultWithoutPayment(): void
+    {
+        Fixture::actAs(Fixture::member());
+        foreach ([[], ['order_id' => 'HT9999999'], ['order_id' => ['HT1234']]] as $vars)
+        {
+            Fixture::request($vars, 'GET');
+            self::assertError(\HotopayView::getInstance()->dispHotopayOrderResult(), '결제 데이터가 없습니다', json_encode($vars));
+        }
+    }
+
+    /** 다른 모듈이 지정한 이동 주소는 한 번만 사용한다. */
+    public function testOrderResultReturnUrls(): void
+    {
+        $member = Fixture::member();
+        $purchase = Fixture::purchase($member);
+        $_SESSION['hotopay_' . Pg::orderId($purchase)] = ['p_status' => 'failed', 'orderId' => Pg::orderId($purchase)];
+        $_SESSION['__hotopay_purchase_success_after_url__'] = '/hptest-success';
+        $_SESSION['__hotopay_purchase_failed_after_url__'] = '/hptest-failed';
+        self::_renderResult($purchase, $member);
+        self::assertSame(['/hptest-success', '/hptest-failed'], [\Context::get('purchase_success_after_url'), \Context::get('purchase_failed_after_url')]);
+        self::_renderResult($purchase, $member);
+        foreach (['purchase_success_after_url', 'purchase_failed_after_url'] as $name)
+        {
+            self::assertContains('dispHotopayOrderList', \Context::get($name), $name);
         }
     }
 }

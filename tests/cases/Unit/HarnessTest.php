@@ -50,7 +50,7 @@ class HarnessTest extends TestCase
 
     public function testAdminMemberExists(): void
     {
-        self::assertSame('Y', \MemberModel::getMemberInfoByMemberSrl(Fixture::ADMIN_SRL)->is_admin ?? null, '관리자 알림은 4번 회원에게 보냅니다');
+        self::assertSame('Y', \MemberModel::getMemberInfoByMemberSrl(Fixture::adminSrl())->is_admin ?? null, '관리자 알림을 받을 최고관리자가 있어야 합니다');
     }
 
     public function testFixtureRoundTrip(): void

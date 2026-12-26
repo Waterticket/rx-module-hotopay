@@ -307,8 +307,8 @@ class Toss extends Hotopay {
             'amount' => $subscription->price,
             'orderId' => $orderId,
             'orderName' => $subscription->item_name,
-            'customerEmail' => $member->email,
-            'customerName' => $member->user_name,
+            'customerEmail' => $member->email_address ?? '',
+            'customerName' => $member->user_name ?? '',
             'taxFreeAmount' => 0,
         ));
 

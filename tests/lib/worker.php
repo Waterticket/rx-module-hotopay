@@ -34,6 +34,11 @@ $job = unserialize(base64_decode(PHP_SAPI === 'cli' ? fgets(STDIN) : $_POST['job
 // 크론과 환율 갱신은 설정 전체를 저장하므로, 워커에서도 사이트의 PG 키를 덮어쓰지 못하게 한다.
 Fixture::blockConfigSaving($job['config_table_prefix'] ?? '');
 Fixture::setConfig($job['config']);
+if (!empty($job['admin_change']))
+{
+    // 크론이 정기결제를 갱신하는 도중에 관리자가 설정을 저장한 상황
+    Fixture::onTrigger('hotopay.renewSubscription', 'before', fn() => Fixture::changeConfigRow($job['admin_change']));
+}
 Fixture::actAs($job['member_srl'] ?: null);
 $vars = Fixture::request($job['vars'] + $files);
 $_SESSION = $job['session'];

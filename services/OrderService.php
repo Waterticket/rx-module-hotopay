@@ -85,7 +85,8 @@ class OrderService
             'regdate' => time(),
             'pay_data' => '',
             'extra_vars' => serialize((object)['use_point' => $order->use_point]),
-            'reward_point' => (int)round($config->purchase_reward_point_percent * $totalPrice),
+            // 라이선스가 없으면 적립하지 않으므로, 적립 안내를 표시하거나 환불할 때 회수하지 않도록 0을 저장한다.
+            'reward_point' => (new \HotopayLicenseValidator())->validate($config->hotopay_license_key) ? (int)round($config->purchase_reward_point_percent * $totalPrice) : 0,
         ];
 
         $purchase->pay_pg = PaymentGatewayRegistry::resolveForPurchase($purchase)->getCode();

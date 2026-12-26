@@ -14,9 +14,6 @@ use Rhymix\Framework\SMS;
  */
 class NotificationService
 {
-    /** 관리자 알림을 받을 회원 번호 */
-    private const ADMIN_MEMBER_SRL = 4;
-
     /** 결제 상태별 알림 설정 이름의 접두사 */
     private const CONFIG_PREFIXES = [
         'DONE' => 'purchase_success_notification_',
@@ -30,6 +27,25 @@ class NotificationService
         'REFUNDED' => ['회원의 결제가 환불되었습니다.', '결제 환불 알림 메일입니다.', '환불알림'],
         'N_ACCOUNT_PENDING' => ['회원의 가상계좌 입금이 대기 중입니다.', '가상계좌 입금 대기 알림 메일입니다.', '가상계좌 결제알림'],
     ];
+
+    /**
+     * 관리자 알림을 주고받을 회원 번호를 반환한다.
+     *
+     * 라이믹스 버전에 따라 최초 관리자의 번호가 다르므로, 설정에 admin_member_srl이 없으면 차단되지 않은 최고관리자 중 번호가 가장 작은 회원을 조회한다.
+     */
+    public static function getAdminMemberSrl(?object $config = null): int
+    {
+        $memberSrl = filter_var($config->admin_member_srl ?? null, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($memberSrl)
+        {
+            return $memberSrl;
+        }
+
+        $stmt = \Rhymix\Framework\DB::getInstance()->query("SELECT member_srl FROM member WHERE is_admin = 'Y' AND denied = 'N' ORDER BY member_srl ASC LIMIT 1");
+        $memberSrl = (int)$stmt?->fetchColumn();
+        $stmt?->closeCursor();
+        return $memberSrl ?: 4;
+    }
 
     /** 구매자와 관리자에게 알림을 보낸다. 알림 실패가 이미 확정된 결제 처리를 중단시키지 않도록 한다. */
     public function notify(string $status, object $purchase, ?string $adminStatus): void
@@ -65,9 +81,10 @@ class NotificationService
 
         try
         {
+            $adminMemberSrl = self::getAdminMemberSrl(HotopayModel::getInstance()->getConfig());
             \CommunicationController::getInstance()->sendMessage(
-                self::ADMIN_MEMBER_SRL,
-                self::ADMIN_MEMBER_SRL,
+                $adminMemberSrl,
+                $adminMemberSrl,
                 '[HotoPay] 확인이 필요한 결제가 있습니다.',
                 sprintf('주문번호: %s<br><br>%s', PurchaseStateService::formatOrderId($purchaseSrl), escape($reason))
             );
@@ -104,7 +121,7 @@ class NotificationService
         if (in_array(1, $methods))
         {
             // 쪽지 알림
-            \CommunicationController::getInstance()->sendMessage(self::ADMIN_MEMBER_SRL, $purchase->member_srl, $render('note_title'), $render('note'));
+            \CommunicationController::getInstance()->sendMessage(self::getAdminMemberSrl($config), $purchase->member_srl, $render('note_title'), $render('note'));
         }
         if (in_array(2, $methods))
         {
@@ -135,13 +152,14 @@ class NotificationService
         $member = MemberModel::getMemberInfoByMemberSrl($purchase->member_srl);
         $price = number_format($purchase->product_purchase_price);
         $payMethod = HotopayModel::purchaseMethodToString($purchase->pay_method);
+        $adminMemberSrl = self::getAdminMemberSrl($config);
 
-        $this->sendMail(self::ADMIN_MEMBER_SRL, '[HotoPay] ' . $subject, $heading . '<br><br>' . implode('', array_map(
+        $this->sendMail($adminMemberSrl, '[HotoPay] ' . $subject, $heading . '<br><br>' . implode('', array_map(
             fn($label, $value) => $label . ': ' . htmlspecialchars((string)$value, ENT_QUOTES, 'UTF-8') . '<br>',
             ['결제 코드', '회원 닉네임', '회원 이름', '결제 품목', '결제 금액', '결제 수단', '결제 시각'],
             ['HT' . $purchase->purchase_srl, $member->nick_name ?? '', $member->user_name ?? '', $purchase->title, $price, $payMethod, date('Y-m-d H:i:s', $purchase->regdate)]
         )));
-        $this->sendSMS(self::ADMIN_MEMBER_SRL, sprintf('[Hotopay] %s (%s/%s) %s', $smsType, $payMethod, $price, mb_substr($purchase->title, 0, 18)));
+        $this->sendSMS($adminMemberSrl, sprintf('[Hotopay] %s (%s/%s) %s', $smsType, $payMethod, $price, mb_substr($purchase->title, 0, 18)));
     }
 
     /** 회원 정보에 있는 메일 주소로 메일을 보낸다. */

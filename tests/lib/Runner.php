@@ -18,8 +18,6 @@ class Runner
      * 여기에 없는 경고는 모두 실패로 센다. services/와 drivers/의 경고는 추가하지 않는다.
      */
     private const KNOWN_WARNINGS = [
-        // 회원 정보에 없는 속성을 읽어 customerEmail이 항상 비어 있다. (email_address의 오타)
-        ['lib/Toss/Toss.php', '/^Undefined property: stdClass::\$email$/'],
         // 처음 설치하는 사이트에는 mid가 hotopay인 페이지가 아직 없다. 바로 이어서 만든다.
         ['hotopay.class.php', '/^Attempt to read property "module_srl" on null$/'],
         // Rhymix가 이미 정의한 상수이므로 크론의 define()은 효과가 없다.
@@ -32,10 +30,8 @@ class Runner
         ['hotopay.admin.view.php', '/^Undefined property: stdClass::\$sort_(index|order)$/'],
         // 템플릿에서 아직 만들지 않은 변수를 확인하는 경우. 템플릿의 변수는 Context의 속성으로 컴파일된다.
         ['tpl/purchase_list.html.compiled.php', '/^Undefined property: stdClass::\$oMemberModel$/'],
-        // 결제가 끝난 뒤 이동할 주소를 다른 모듈이 지정하지 않은 경우
-        ['hotopay.view.php', '/^Undefined array key "__hotopay_purchase_(success|failed)_after_url__"$/'],
-        // 결제 완료 화면에는 purchase를 전달하지 않아 적립 포인트 안내가 표시되지 않는다. status는 토스의 응답에만 있다.
-        ['skins/default/order_success.html.compiled.php', '/^(Undefined property: stdClass::\$(purchase|status)|Attempt to read property "reward_point" on null)$/'],
+        // status는 토스의 응답에만 있다.
+        ['skins/default/order_success.html.compiled.php', '/^Undefined property: stdClass::\$status$/'],
         // 캐시에 없는 상품. null->product_srl은 null이므로 DB에서 읽는다.
         ['hotopay.model.php', '/^Attempt to read property "product_srl" on null$/'],
     ];

@@ -495,7 +495,7 @@ class StateMachineAndRefundTest extends TestCase
 
     private function _changeStatus(object $purchase, string $status, array $vars = []): \BaseObject
     {
-        Fixture::actAs(Fixture::ADMIN_SRL);
+        Fixture::actAs(Fixture::adminSrl());
         Fixture::request($vars + ['purchase_srl' => $purchase->purchase_srl, 'status' => $status]);
         return \HotopayAdminController::getInstance()->procHotopayAdminPurchaseStatusChange() ?? new \BaseObject();
     }

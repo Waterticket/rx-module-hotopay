@@ -28,7 +28,8 @@ php modules/hotopay/tests/run.php Concurrency   # 파일 이름으로 고르기
 | `Integration/PaymentAndWebhookTest` | 결제창에서 돌아온 요청과 웹훅이 주문에 반영되는 과정, 다른 PG를 이용한 공격, 결과를 알 수 없는 결제 |
 | `Integration/StateMachineAndRefundTest` | 모든 상태 변경 조합, 지급과 회수를 한 번만 하는가, 만료 시각, 환불 재시도, 트랜잭션 롤백 |
 | `Integration/ConcurrencyTest` | 프로세스 6~8개가 동시에 요청해도 중복 지급이나 초과 판매가 없는가 |
-| `Integration/CronAndMigrationTest` | 정기결제를 한 번만 청구하는가, 실행 시각을 저장하는가, DB v8 → v9 마이그레이션, 빌링키 재암호화 스크립트 |
+| `Integration/NotificationTest` | 관리자 알림을 실제 최고관리자 또는 설정한 회원에게 보내는가 |
+| `Integration/CronAndMigrationTest` | 정기결제를 한 번만 청구하는가, 실행 시각을 저장하면서 관리자가 바꾼 설정을 유지하는가, DB v8 → v9 마이그레이션, 빌링키 재암호화 스크립트 |
 | `Integration/SecurityAndAdminTest` | 판매자의 상품 탈취, 이미지 업로드, 액션의 CSRF 설정, 비밀 키 보존, 화면의 XSS |
 | `Integration/HttpPgClientTest` | PG 클라이언트가 보내는 실제 HTTP 요청과 오류 응답 처리 |
 

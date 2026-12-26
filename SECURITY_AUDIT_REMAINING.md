@@ -66,6 +66,7 @@
 | 승인 결과를 알 수 없는 주문의 만료 | `hotopay.model.php` `updateExpiredPurchaseStatus()`, `services/PurchaseStateService.php` `expirePurchase()`, `tpl/purchase_list.html` | `approval_unknown` 주문은 자동으로 만료되지 않습니다. 관리자는 PG에서 확인한 뒤 주문 목록에서 결제를 확정하거나 "미결제 확인 후 취소"를 선택합니다. |
 | 정기결제 중복 청구 | `hotopay.cron.php`, `lib/Toss/Toss.php`, `lib/Payple/Payple.php`, `services/PurchaseStateService.php` `formatRenewalOrderId()` | 구독 번호와 결제 예정일로 만든 고정 주문번호(`HTR{구독 번호}D{예정일}`)로 청구합니다. 토스는 응답을 받지 못하면 이 번호로 실제 결제 여부를 조회합니다. 환불과 웹훅에도 같은 번호를 사용합니다. |
 | 정기결제 결과를 알 수 없는 경우 | `hotopay.cron.php` `holdSubscription()` | 타임아웃, 5xx, 읽을 수 없는 응답이면 구독을 `PENDING_RENEW`로 보류하고 관리자에게 알립니다. 구매자의 그룹은 유지하며 다시 청구하지 않습니다. 결제한 뒤 저장에 실패한 경우도 관리자에게 알립니다. |
+| 크론이 관리자 설정을 덮어씀 | `hotopay.class.php` `_getFreshConfig()`, `hotopay.cron.php` `_saveCronConfigFields()`, `hotopay.model.php` `updateCurrency()` | 저장하기 직전에 DB의 최신 설정을 다시 읽고 실행 시각 등 필요한 값만 바꿉니다. 설정을 읽지 못하면 저장하지 않습니다. |
 | 크론 중단 | `hotopay.cron.php` `renewSubscriptionWithLock()` | 교착 상태로 DB가 트랜잭션을 먼저 되돌려도 나머지 구독을 계속 처리합니다. |
 
 ## 2. 남아 있는 항목
@@ -112,7 +113,7 @@ XSS를 막기 위해 아래 내용에 포함된 HTML은 더 이상 적용되지 
 - PG에서 승인되었지만 상품 지급에 실패한 주문은 결제 대기로 남아 다른 주문처럼 만료됩니다. 관리자 알림을 받으면 만료되기 전에 처리해야 합니다.
 - `REFUNDING`으로 남은 주문은 주문 목록에서 환불을 다시 시도할 수 있습니다. 부분 환불은 같은 금액이 한 번 더 환불될 수 있으므로 먼저 PG에서 환불 여부를 확인합니다. 페이플은 이미 환불된 결제에 오류를 반환할 수 있으며, 이 경우 환불 웹훅으로 완료됩니다.
 - 재고를 1개만 차감하던 이전 버전의 주문을 환불하면 주문 수량만큼 재고가 돌아옵니다. 여러 개를 주문한 기존 주문은 재고를 확인합니다.
-- 관리자 알림 쪽지는 회원 번호 4번으로 전송됩니다.
+- 관리자 알림은 차단되지 않은 최고관리자 중 번호가 가장 작은 회원에게 전송됩니다. 다른 회원이 받게 하려면 모듈 설정에 `admin_member_srl`을 저장합니다. (관리자 화면에는 입력란이 없습니다)
 
 ### 확인하지 못한 항목
 

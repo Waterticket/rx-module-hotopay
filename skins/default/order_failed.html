@@ -5,7 +5,7 @@
     <div id="p_content">
         <img id="p_icn" src="/modules/hotopay/skins/default/img/abort-circle.svg">
         <p id="p_title">
-            <!--@if($pay_data->status == "CANCELED")-->구매를 취소하였습니다.<!--@else-->구매를 실패하였습니다.<!--@endif-->
+            <!--@if(($pay_data->status ?? '') == "CANCELED")-->구매를 취소하였습니다.<!--@else-->구매를 실패하였습니다.<!--@endif-->
         </p>
     
         <div id="s_content">

@@ -63,6 +63,36 @@ class CurrencyAndModelTest extends TestCase
         }
     }
 
+    /** 환율 API를 호출하는 동안 관리자가 저장한 설정을 되돌리면 안 된다. */
+    public function testUpdateCurrencyKeepsConcurrentConfigChange(): void
+    {
+        $tempPrefix = Fixture::tempTable('module_config');
+        Fixture::blockConfigSaving($tempPrefix);
+        Fixture::setConfig(['hotopay_currency_renew_api_type' => 'hotoapi', 'hotopay_currency_renew_time' => 0]);
+        Fixture::currency('XAA', 'XBB', null);
+        MockPgServer::on('GET', 'api.hoto.dev/exchange.json', 200, ['success' => true, 'base' => 'XAA', 'rates' => ['XBB' => 7.5]]);
+        self::assertSame('테스트 상점', getModel('module')->getModuleConfig('hotopay')->shop_name, '캐시에 이전 설정을 남긴다');
+        Fixture::changeConfigRow(['shop_name' => '바뀐 상점', 'toss_payments_secret_key' => 'test_sk_CHANGED']);
+
+        $start = time();
+        self::assertTrue(\HotopayModel::getInstance()->updateCurrency());
+        $config = Fixture::storedConfigRow($tempPrefix);
+        self::assertSame(['바뀐 상점', 'test_sk_CHANGED', 'paypal-SECRETVALUE'], [$config->shop_name, $config->toss_payments_secret_key, $config->paypal_secret_key]);
+        self::assertTrue($config->hotopay_currency_renew_time >= $start, '갱신 시각을 저장한다');
+        self::assertSame('바뀐 상점', Fixture::config()->shop_name, '이후의 코드도 최신 설정을 사용한다');
+    }
+
+    /** DB 오류로 읽지 못한 설정을 저장하면 PG 키가 모두 사라진다. */
+    public function testUnreadableConfigIsNotSaved(): void
+    {
+        $tempPrefix = Fixture::tempTable('module_config');
+        Fixture::blockConfigSaving($tempPrefix);
+        Fixture::setConfig();
+        \DB::getInstance()->getHandle()->exec("DELETE FROM `{$tempPrefix}module_config`");
+        self::assertThrows(\Rhymix\Framework\Exceptions\DBError::class, fn() => (new \ReflectionMethod(\Hotopay::class, '_getFreshConfig'))->invoke(\HotopayModel::getInstance()));
+        self::assertSame('test_sk_SECRETVALUE', Fixture::config()->toss_payments_secret_key, '이전 설정을 계속 사용한다');
+    }
+
     public function testUpdateCurrencyStoresRates(): void
     {
         Fixture::currency('XAA', 'XBB', null);

@@ -212,7 +212,7 @@ class PaymentAndWebhookTest extends TestCase
         foreach ([['point', 'point', ['product_purchase_price' => 0, 'used_point' => 1000]], ['n_account', 'n_account', []], ['tossbill', 'card', ['is_billing' => 'Y']]] as [$code, $method, $values])
         {
             $purchase = $this->_purchase($method, $values);
-            foreach ([$stranger, 0, Fixture::ADMIN_SRL] as $memberSrl)
+            foreach ([$stranger, 0, Fixture::adminSrl()] as $memberSrl)
             {
                 self::assertError($this->_return(Pg::vars($purchase, $code), $memberSrl), '주문한 회원으로 로그인', "{$code}, 회원 {$memberSrl}");
             }
@@ -226,7 +226,7 @@ class PaymentAndWebhookTest extends TestCase
         $purchase = $this->_purchase('card', ['used_point' => 100]);
         foreach (['cancel', 'fail', '', 'SUCCESS'] as $status)
         {
-            foreach ([$stranger, 0, Fixture::ADMIN_SRL] as $memberSrl)
+            foreach ([$stranger, 0, Fixture::adminSrl()] as $memberSrl)
             {
                 self::assertError($this->_return(Pg::vars($purchase, 'toss', ['pay_status' => $status]), $memberSrl), '주문한 회원으로 로그인');
             }
@@ -267,7 +267,7 @@ class PaymentAndWebhookTest extends TestCase
     public function testDeliveryAlwaysGoesToBuyer(): void
     {
         $stranger = Fixture::member();
-        foreach ([$stranger, Fixture::ADMIN_SRL, 0] as $memberSrl)
+        foreach ([$stranger, Fixture::adminSrl(), 0] as $memberSrl)
         {
             $purchase = $this->_purchase('card', ['reward_point' => 50]);
             MockPgServer::on('POST', Pg::TOSS . 'pay_' . $purchase->purchase_srl, 200, Pg::tossPayment($purchase));
@@ -276,7 +276,7 @@ class PaymentAndWebhookTest extends TestCase
             self::assertSame(['DONE', $before + 50, true], [Fixture::status($purchase), Fixture::point($this->_member), Fixture::isInGroup($this->_member, $this->_group)], '세션 회원 ' . $memberSrl);
         }
         self::assertSame([0, false, []], [Fixture::point($stranger), Fixture::isInGroup($stranger, $this->_group), Fixture::messagesTo($stranger)]);
-        self::assertFalse(Fixture::isInGroup(Fixture::ADMIN_SRL, $this->_group));
+        self::assertFalse(Fixture::isInGroup(Fixture::adminSrl(), $this->_group));
 
         // 하위 호환용 인자로 다른 회원을 넘겨도 마찬가지다.
         $purchase = $this->_purchase('card');
@@ -298,7 +298,7 @@ class PaymentAndWebhookTest extends TestCase
             $this->_assertNotDelivered($purchase, 'PENDING', 9, $method . ' 주문을 그대로 유지한다');
             $row = Fixture::purchaseRow((int)$purchase->purchase_srl);
             self::assertTrue(json_decode($row->pay_data)->approval_unknown ?? null);
-            self::assertSame(1, count(Fixture::adminAlerts((int)$purchase->purchase_srl)), '관리자(4번 회원)에게 알린다');
+            self::assertSame(1, count(Fixture::adminAlerts((int)$purchase->purchase_srl)), '관리자에게 알린다');
 
             // 이미 결제되었을 수 있으므로 구매자가 다시 승인하거나 취소할 수 없다.
             self::assertError($this->_return($vars), '확인하고 있는 주문', '재시도');

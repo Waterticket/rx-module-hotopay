@@ -226,6 +226,30 @@ class Hotopay extends ModuleObject
 	}
 	
 	/**
+	 * 메모리와 캐시에 남아 있는 값을 무시하고 DB에 저장된 최신 설정을 가져온다.
+	 *
+	 * 크론처럼 오래 실행되는 작업이 일부 값만 바꿔 저장할 때, 그동안 관리자가 변경한 설정을 덮어쓰지 않으려면 저장하기 직전에 호출한다.
+	 *
+	 * @return object
+	 */
+	protected function _getFreshConfig(): object
+	{
+		$previous_config = self::$_config_cache;
+		self::$_config_cache = null;
+		unset($GLOBALS['__ModuleConfig__']['hotopay']);
+		\Rhymix\Framework\Cache::delete('site_and_module:module_config:hotopay');
+
+		$config = $this->getConfig();
+		if (!empty($previous_config->hotopay_db_version) && empty($config->hotopay_db_version))
+		{
+			// DB 오류로 읽지 못한 설정을 저장하면 PG 키를 포함한 모든 설정이 기본값으로 바뀐다.
+			self::$_config_cache = $previous_config;
+			throw new \Rhymix\Framework\Exceptions\DBError('저장된 모듈 설정을 불러오지 못했습니다.');
+		}
+		return $config;
+	}
+	
+	/**
 	 * 오브젝트 캐시에서 값을 가져오는 함수.
 	 * 
 	 * 그룹 키를 지정하지 않으면 자동으로 현재 모듈 이름이 그룹 키로 사용되므로

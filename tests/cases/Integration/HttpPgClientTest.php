@@ -140,6 +140,21 @@ class HttpPgClientTest extends TestCase
         self::assertTrue((new \Toss(true))->requestBilling($subscription)->get('is_unknown'));
     }
 
+    public function testTossBillingSendsCustomer(): void
+    {
+        $member = Fixture::member(0, ['user_name' => '홍길동', 'email_address' => 'hptest_buyer@test.invalid']);
+        $keyIdx = Fixture::billingKey($member);
+        MockPgServer::on('POST', Pg::TOSS_BILLING . 'BILLINGKEY' . $keyIdx, 200, ['status' => 'DONE', 'paymentKey' => 'p1']);
+        self::assertSame(0, (new \Toss(true))->requestBilling((object)['billing_key_idx' => $keyIdx, 'member_srl' => $member, 'price' => 1000, 'item_name' => '상품'])->error);
+        $request = MockPgServer::requests(Pg::TOSS_BILLING . 'BILLINGKEY' . $keyIdx)[0]->json;
+        self::assertSame(['hptest_buyer@test.invalid', '홍길동', 'HTMEMBER' . $member], [$request->customerEmail, $request->customerName, $request->customerKey]);
+
+        // 탈퇴한 회원. PHP 경고가 나면 러너가 실패로 센다.
+        (new \Toss(true))->requestBilling((object)['billing_key_idx' => $keyIdx, 'member_srl' => 999999999, 'price' => 1000, 'item_name' => '상품']);
+        $request = MockPgServer::requests(Pg::TOSS_BILLING . 'BILLINGKEY' . $keyIdx)[1]->json;
+        self::assertSame(['', ''], [$request->customerEmail, $request->customerName]);
+    }
+
     // ---- PayPal ----
 
     private static function _paypalOrderRequest(): object

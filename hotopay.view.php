@@ -24,7 +24,7 @@ class HotopayView extends Hotopay
 	public function dispHotopayIndex()
 	{
 		$logged_info = Context::get('logged_info');
-		if($logged_info->member_srl != 4)
+		if (!$logged_info || ($logged_info->is_admin ?? 'N') !== 'Y')
 		{
 			throw new \Rhymix\Framework\Exception('잘못된 접근입니다.');
 		}
@@ -209,10 +209,18 @@ class HotopayView extends Hotopay
 		Context::set('hotopay_config', $config);
 		Context::set('vars', $vars);
 
-		$pay_data = $_SESSION['hotopay_'.$vars->order_id];
-		if(empty($pay_data)) return $this->createObject(-1, "결제 데이터가 없습니다.");
+		$order_id = is_string($vars->order_id ?? null) ? $vars->order_id : '';
+		if(empty($_SESSION['hotopay_'.$order_id])) return $this->createObject(-1, "결제 데이터가 없습니다.");
 
-		Context::set('pay_data', (object)$pay_data);
+		$pay_data = (object)$_SESSION['hotopay_'.$order_id];
+		Context::set('pay_data', $pay_data);
+
+		$purchase = preg_match('/^HT[0-9]{4,18}$/D', $order_id) ? HotopayModel::getPurchase((int)substr($order_id, 2)) : null;
+		$logged_info = Context::get('logged_info');
+		if(!empty($purchase->purchase_srl) && (!$logged_info || (int)$purchase->member_srl === (int)$logged_info->member_srl || ($logged_info->is_admin ?? 'N') === 'Y'))
+		{
+			Context::set('purchase', $purchase);
+		}
 
 		if(strcmp($pay_data->method ?? '', "n_account") === 0)
 		{
@@ -220,7 +228,7 @@ class HotopayView extends Hotopay
 			Context::set('n_account_html', $n_account_html);
 		}
 
-		if($_SESSION['__hotopay_purchase_success_after_url__'])
+		if(!empty($_SESSION['__hotopay_purchase_success_after_url__']))
 		{
 			Context::set('purchase_success_after_url', $_SESSION['__hotopay_purchase_success_after_url__']);
 			unset($_SESSION['__hotopay_purchase_success_after_url__']);
@@ -231,7 +239,7 @@ class HotopayView extends Hotopay
 			Context::set('purchase_success_after_url', $purchase_success_after_url);
 		}
 
-		if($_SESSION['__hotopay_purchase_failed_after_url__'])
+		if(!empty($_SESSION['__hotopay_purchase_failed_after_url__']))
 		{
 			Context::set('purchase_failed_after_url', $_SESSION['__hotopay_purchase_failed_after_url__']);
 			unset($_SESSION['__hotopay_purchase_failed_after_url__']);
@@ -242,7 +250,7 @@ class HotopayView extends Hotopay
 			Context::set('purchase_failed_after_url', $purchase_failed_after_url);
 		}
 
-		if($pay_data->p_status == "success")
+		if(($pay_data->p_status ?? '') == "success")
 			$this->setTemplateFile('order_success');
 		else
 			$this->setTemplateFile('order_failed');

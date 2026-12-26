@@ -105,12 +105,58 @@ class CronAndMigrationTest extends TestCase
             return;
         }
         self::assertSame('hotopay', $results[0]->result);
-        $rows = \DB::getInstance()->getHandle()->query("SELECT module, config FROM `{$tempPrefix}module_config`")->fetchAll(\PDO::FETCH_OBJ);
-        self::assertSame(['hotopay'], array_column($rows, 'module'));
-        $config = unserialize($rows[0]->config ?? '') ?: new \stdClass();
+        $config = Fixture::storedConfigRow($tempPrefix);
         self::assertTrue(($config->last_cron_execution_time ?? 0) >= $start, '실행한 시각');
         self::assertTrue(($config->last_cron_execution_success_time ?? 0) >= $start, '완료한 시각');
         self::assertSame('test_sk_SECRETVALUE', $config->toss_payments_secret_key ?? null, '다른 설정을 유지한다');
+    }
+
+    /** 크론이 시작할 때 읽은 설정으로 덮어쓰면, 그동안 관리자가 저장한 PG 키가 사라진다. */
+    public function testAdminChangeDuringCronIsKept(): void
+    {
+        [$member, , , $keyIdx] = self::_subscribe();
+        MockPgServer::on('POST', Pg::TOSS_BILLING . 'BILLINGKEY' . $keyIdx, 200, ['status' => 'DONE', 'paymentKey' => 'ok', 'totalAmount' => 1000]);
+        Fixture::setConfig(['hotopay_license_key' => License::issue(expiry: '+3 days'), 'admin_member_srl' => $member]);
+        $tempPrefix = Fixture::tempTable('module_config');
+        $start = time();
+        if (!self::_runCron(1, ['config_table_prefix' => $tempPrefix, 'admin_change' => ['shop_name' => '바뀐 상점', 'toss_payments_secret_key' => 'test_sk_CHANGED']]))
+        {
+            return;
+        }
+        self::assertSame(['DONE'], array_column(Fixture::purchasesOf($member), 'pay_status'));
+        $config = Fixture::storedConfigRow($tempPrefix);
+        self::assertSame(['바뀐 상점', 'test_sk_CHANGED', 'paypal-SECRETVALUE'], [$config->shop_name, $config->toss_payments_secret_key, $config->paypal_secret_key], '관리자가 바꾼 설정과 나머지 설정을 유지한다');
+        foreach (['last_cron_execution_time', 'last_cron_execution_success_time', 'hotopay_last_license_expire_alert_date'] as $name)
+        {
+            self::assertTrue(($config->$name ?? 0) >= $start, $name);
+        }
+    }
+
+    /** 라이선스 만료, 환율 갱신 실패, 정기결제 오류 알림을 실제 관리자에게 보낸다. */
+    public function testAlertsAreSentToAdmin(): void
+    {
+        $receiver = Fixture::member();
+        foreach ([[], ['admin_member_srl' => $receiver]] as $values)
+        {
+            [, , , , $broken] = self::_subscribe([], ['key' => 'sodium:' . base64_encode(random_bytes(60))]);
+            MockPgServer::on('GET', 'api.hoto.dev/exchange.json', 200, ['success' => true, 'base' => 'XAA', 'rates' => ['XBB' => 'abc']]);
+            Fixture::setConfig($values + ['hotopay_license_key' => License::issue(expiry: '+3 days'), 'hotopay_currency_renew_api_type' => 'hotoapi', 'hotopay_currency_renew_time' => 0]);
+            $admin = $values ? $receiver : Fixture::adminSrl();
+            $lastMessage = (int)Fixture::query('SELECT MAX(message_srl) AS srl FROM `member_message`')[0]->srl;
+            if (!self::_runCron())
+            {
+                return;
+            }
+            $messages = Fixture::query("SELECT sender_srl, receiver_srl, title, content FROM `member_message` WHERE message_srl > ? AND message_type = 'R' ORDER BY message_srl", [$lastMessage]);
+            self::assertSame([[$admin, $admin], [$admin, $admin], [$admin, $admin]], array_map(fn($message) => [(int)$message->sender_srl, (int)$message->receiver_srl], array_slice($messages, 0, 3)), '보낸 회원과 받은 회원');
+            foreach (['만료 안내', '환율 갱신 실패', '확인이 필요한 정기결제'] as $index => $title)
+            {
+                self::assertContains($title, $messages[$index]->title ?? '');
+            }
+            self::assertContains('구독 번호: #' . $broken . '<br', $messages[2]->content ?? '');
+            // 다음 실행에서 다시 처리하지 않게 한다.
+            Fixture::update('hotopay_subscription', 'subscription_srl', $broken, ['status' => 'CANCELED']);
+        }
     }
 
     public function testOutdatedDatabaseIsNotCharged(): void

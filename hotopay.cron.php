@@ -61,14 +61,33 @@ class HotopayCronJob extends Hotopay {
 
     private function updateLastCronRunTime()
     {
-        $this->config->last_cron_execution_time = time();
-        $this->setConfig($this->config);
+        $this->_saveCronConfigFields(['last_cron_execution_time' => time()]);
     }
 
     private function updateLastCronSuccessTime()
     {
-        $this->config->last_cron_execution_success_time = time();
-        $this->setConfig($this->config);
+        $this->_saveCronConfigFields(['last_cron_execution_success_time' => time()]);
+    }
+
+    /** 크론을 실행하는 동안 관리자가 변경한 설정을 유지하고, 지정한 값만 저장한다. */
+    private function _saveCronConfigFields(array $fields): void
+    {
+        try
+        {
+            $config = $this->_getFreshConfig();
+        }
+        catch (\Rhymix\Framework\Exceptions\DBError $e)
+        {
+            $this->printLog("Warning: Failed to save %s; %s", implode(', ', array_keys($fields)), $e->getMessage());
+            return;
+        }
+
+        foreach ($fields as $name => $value)
+        {
+            $config->$name = $value;
+        }
+        $this->config = $config;
+        $this->setConfig($config);
     }
 
     private function checkLicenseRenewalDate()
@@ -98,8 +117,7 @@ class HotopayCronJob extends Hotopay {
         {
             if ($this->config->hotopay_last_license_expire_alert_date + (3600 * 24) <= time() + 10)
             {
-                $this->config->hotopay_last_license_expire_alert_date = time();
-                $this->setConfig($this->config);
+                $this->_saveCronConfigFields(['hotopay_last_license_expire_alert_date' => time()]);
                 $this->printLog("Warning: Send license expire alert");
                 $this->sendLicenseExpireAlert($expiry_date);
             }
@@ -111,8 +129,9 @@ class HotopayCronJob extends Hotopay {
         $title = "Hotopay Pro {$expiry_date}일 후 만료 안내";
         $body = "Hotopay Pro 라이선스가 {$expiry_date}일 후 만료됩니다. <br><br>만료 시 Pro 기능을 이용할 수 없게 되니 만료 전에 라이선스를 갱신해주세요. <br><br>갱신 방법은 <a href='https://potatosoft.kr/notice/11343' target='_blank'>홈페이지</a>에서 확인 가능합니다. <br>";
 
+        $admin_member_srl = \Rhymix\Modules\Hotopay\Services\NotificationService::getAdminMemberSrl($this->config);
         $oCommController = CommunicationController::getInstance();
-        $oCommController->sendMessage(4, 4, $title, $body);
+        $oCommController->sendMessage($admin_member_srl, $admin_member_srl, $title, $body);
     }
 
     private function cancelExpiredPurchases()
@@ -177,8 +196,9 @@ class HotopayCronJob extends Hotopay {
         $title = "Hotopay 환율 갱신 실패 알림";
         $body = "Hotopay Cron 실행 과정에서 환율 정보 갱신을 실패하였습니다. <br><br>환율 정보가 중요하다면 API 통신을 확인해주시길 바라며, 그렇지 않다면 환율 갱신 수단을 \"설정 안함\"으로 변경하는 것을 권장드립니다. <br><br>에러 메시지: {$message} <br>";
 
+        $admin_member_srl = \Rhymix\Modules\Hotopay\Services\NotificationService::getAdminMemberSrl($this->config);
         $oCommController = CommunicationController::getInstance();
-        $oCommController->sendMessage(4, 4, $title, $body);
+        $oCommController->sendMessage($admin_member_srl, $admin_member_srl, $title, $body);
     }
 
     private function renewSubscriptions()
@@ -342,7 +362,8 @@ class HotopayCronJob extends Hotopay {
             }
 
             $body = sprintf('구독 번호: #%d<br>PG 주문번호: %s<br>결제 예정일: %s<br><br>%s', $subscription->subscription_srl, $subscription->pg_order_id, $subscription->esti_billing_date, escape($reason));
-            CommunicationController::getInstance()->sendMessage(4, 4, '[HotoPay] 확인이 필요한 정기결제가 있습니다.', $body);
+            $admin_member_srl = \Rhymix\Modules\Hotopay\Services\NotificationService::getAdminMemberSrl($this->config);
+            CommunicationController::getInstance()->sendMessage($admin_member_srl, $admin_member_srl, '[HotoPay] 확인이 필요한 정기결제가 있습니다.', $body);
             \Rhymix\Framework\Cache::set($cache_key, true, 86400);
         }
         catch (Throwable $e)

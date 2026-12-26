@@ -426,6 +426,8 @@ class HotopayModel extends Hotopay
             if (!$output->toBool()) return $output;
         }
         
+        // 환율 API의 응답을 기다리는 동안 관리자가 설정을 바꿨을 수 있다.
+        $config = $this->_getFreshConfig();
         $config->hotopay_currency_renew_time = time();
         $this->setConfig($config);
         return true;

@@ -332,7 +332,7 @@ class OrderFlowTest extends TestCase
         $srl = (int)$purchase->purchase_srl;
         self::assertError($run($srl, Fixture::member()), '-1000', '다른 회원의 주문');
         self::assertError($run($srl, null), '-1000', '로그인하지 않은 경우');
-        self::assertError($run($srl, Fixture::ADMIN_SRL), '-1000', '관리자도 대신 결제할 수 없다');
+        self::assertError($run($srl, Fixture::adminSrl()), '-1000', '관리자도 대신 결제할 수 없다');
         self::assertError($run(999999999, $this->_member), '-1000', '없는 주문');
         self::assertSame(null, \Context::get('purchase'), '거부한 주문의 정보를 화면에 넘기지 않는다');
         $_SESSION['hotopay_' . Pg::orderId($purchase)] = (object)['p_status' => 'success'];

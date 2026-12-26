@@ -264,14 +264,14 @@ window.onpopstate = function(event) {
 };
 </script>
 
-<!--@if($purchase->reward_point > 0)-->
+<!--@if(($purchase->reward_point ?? 0) > 0)-->
 {@
     $reward_point_str = number_format($purchase->reward_point);
 }
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.27/dist/sweetalert2.all.min.js"></script>
 <link href="https://cdn.jsdelivr.net/npm/sweetalert2@11.7.27/dist/sweetalert2.min.css" rel="stylesheet">
 
-<!--@if($pay_data->pay_status == "WAITING_FOR_DEPOSIT")-->
+<!--@if($purchase->pay_status == "WAITING_FOR_DEPOSIT")-->
 <script>
 Swal.fire({
     title: '결제해주셔서 감사합니다!',

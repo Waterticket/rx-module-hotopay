@@ -17,7 +17,6 @@ use Rhymix\Framework\Helpers\SessionHelper;
 class Fixture
 {
     public const PREFIX = 'hptest';
-    public const ADMIN_SRL = 4;
 
     /** 행 수를 비교하여 찌꺼기를 확인할 테이블 */
     private const WATCHED_TABLES = [
@@ -27,7 +26,6 @@ class Fixture
         'ncenterlite_notify', 'spamfilter_log',
     ];
 
-    private static bool $_isAdminCreated = false;
     private static array $_snapshot = [];
     private static array $_members = [];
     private static array $_groups = [];
@@ -37,15 +35,11 @@ class Fixture
     private static array $_currencies = [];
     private static array $_tempTables = [];
     private static string $_configTablePrefix = '';
+    private static ?object $_storedConfig = null;
 
     // ---- 초기화와 정리 ----
 
-    /**
-     * 테스트를 시작하기 전의 행 수와 모듈 설정을 저장한다.
-     *
-     * 모듈은 관리자 알림을 항상 4번 회원에게 보낸다. 최신 라이믹스는 설치할 때 관리자 번호가 4가 아니므로, 없으면
-     * 테스트하는 동안만 만든다.
-     */
+    /** 테스트를 시작하기 전의 행 수와 모듈 설정을 저장한다. */
     public static function begin(): void
     {
         // 주문을 만들 때마다 모듈이 기한이 지난 주문을 모두 만료시킨다. 테스트하는 동안 기한이 지날 수도 있으므로 결제를 기다리는
@@ -59,30 +53,20 @@ class Fixture
         self::$_snapshot = [
             'config' => self::_getStoredConfig(), 'rows' => self::_countRows(),
             'spamfilter_log_id' => (int)self::query('SELECT MAX(id) AS id FROM `spamfilter_log`')[0]->id,
+            'message_srl' => (int)self::query('SELECT MAX(message_srl) AS srl FROM `member_message`')[0]->srl,
         ];
-        if (!self::query('SELECT member_srl FROM `member` WHERE member_srl = ?', [self::ADMIN_SRL]))
-        {
-            self::$_isAdminCreated = true;
-            self::insert('member', [
-                'member_srl' => self::ADMIN_SRL, 'user_id' => self::PREFIX . '_admin', 'password' => 'x', 'email_address' => self::PREFIX . '_admin@test.invalid',
-                'email_id' => self::PREFIX . '_admin', 'email_host' => 'test.invalid', 'user_name' => self::PREFIX . '_admin', 'nick_name' => self::PREFIX . '_admin',
-                'is_admin' => 'Y', 'denied' => 'N', 'status' => 'APPROVED', 'list_order' => -self::ADMIN_SRL, 'regdate' => date('YmdHis'), 'last_login' => date('YmdHis'),
-            ]);
-        }
-        \MemberController::clearMemberCache(self::ADMIN_SRL);
+    }
+
+    /** 관리자 알림을 받아야 하는 회원. 모듈의 조회 결과를 검증할 수 있도록 모듈 코드를 거치지 않고 찾는다. */
+    public static function adminSrl(): int
+    {
+        return (int)self::query("SELECT MIN(member_srl) AS srl FROM `member` WHERE is_admin = 'Y' AND denied = 'N'")[0]->srl;
     }
 
     /** 모든 테스트가 끝난 뒤 정리한다. 여러 번 불러도 된다. */
     public static function finish(): void
     {
         self::cleanUp();
-        if (self::$_isAdminCreated)
-        {
-            self::$_isAdminCreated = false;
-            self::_delete('member', 'member_srl', [self::ADMIN_SRL]);
-            self::_delete('member_group_member', 'member_srl', [self::ADMIN_SRL]);
-            \MemberController::clearMemberCache(self::ADMIN_SRL);
-        }
     }
 
     private static function _countRows(): array
@@ -160,13 +144,18 @@ class Fixture
             self::$_products = array_unique([...self::$_products, ...self::_listSrls('hotopay_product', 'product_srl', 'member_srl', self::$_members)]);
             self::_delete('hotopay_purchase_extra_info', 'purchase_srl', [...$purchases, ...$subscriptions]);
             self::_delete('hotopay_purchase_item', 'purchase_srl', $purchases);
+            $adminSrl = self::adminSrl();
             foreach ([...array_map(fn($srl) => sprintf('%%주문번호: HT%04d<br%%', $srl), $purchases), ...array_map(fn($srl) => '%구독 번호: #' . $srl . '<br%', $subscriptions)] as $pattern)
             {
                 $condition = 'WHERE receiver_srl = ? AND sender_srl = ? AND content LIKE ?';
-                $messages = self::query("SELECT message_srl FROM `member_message` {$condition}", [self::ADMIN_SRL, self::ADMIN_SRL, $pattern]);
+                $messages = self::query("SELECT message_srl FROM `member_message` {$condition}", [$adminSrl, $adminSrl, $pattern]);
                 self::_delete('ncenterlite_notify', 'target_srl', array_column($messages, 'message_srl'));
-                self::query("DELETE FROM `member_message` {$condition}", [self::ADMIN_SRL, self::ADMIN_SRL, $pattern]);
+                self::query("DELETE FROM `member_message` {$condition}", [$adminSrl, $adminSrl, $pattern]);
             }
+            // 라이선스 만료와 환율 갱신 실패 알림에는 주문번호가 없다.
+            $messages = self::query("SELECT message_srl FROM `member_message` WHERE receiver_srl = ? AND sender_srl = ? AND message_srl > ? AND title LIKE 'Hotopay %'", [$adminSrl, $adminSrl, self::$_snapshot['message_srl']]);
+            self::_delete('ncenterlite_notify', 'target_srl', array_column($messages, 'message_srl'));
+            self::_delete('member_message', 'message_srl', array_column($messages, 'message_srl'));
             foreach (['hotopay_purchase', 'hotopay_subscription', 'hotopay_billing_key', 'hotopay_cart', 'point', 'member_group_member', 'member'] as $table)
             {
                 self::_delete($table, 'member_srl', self::$_members);
@@ -175,7 +164,7 @@ class Fixture
             // 쪽지를 보낼 때마다 스팸 필터가 남기는 기록. 테스트는 항상 127.0.0.1에서 보낸다.
             self::query("DELETE FROM `spamfilter_log` WHERE id > ? AND action_type = 'message' AND ipaddress = '127.0.0.1'", [self::$_snapshot['spamfilter_log_id']]);
             self::_delete('member_message', 'receiver_srl', self::$_members);
-            foreach ([...self::$_members, self::ADMIN_SRL] as $memberSrl)
+            foreach ([...self::$_members, $adminSrl] as $memberSrl)
             {
                 // 남은 쪽지 수에 맞춰 새 쪽지 알림 파일을 지우거나 고치고, 알림 목록의 캐시도 비운다.
                 \CommunicationController::getInstance()->updateFlagFile($memberSrl);
@@ -250,33 +239,85 @@ class Fixture
     /**
      * 모듈이 설정을 DB에 저장하지 못하게 한다.
      *
-     * 크론과 관리자 화면은 설정 전체를 저장한다. 개발자 사이트의 PG 키가 테스트용 값으로 바뀌면 안 되므로, 저장에
-     * 성공한 것처럼 응답하고 이 프로세스의 설정에만 반영되게 한다. (Hotopay::setConfig() 참고)
+     * 크론과 관리자 화면은 설정 전체를 저장한다. 개발자 사이트의 PG 키가 테스트용 값으로 바뀌면 안 되므로, 이
+     * 프로세스의 메모리에만 저장하고 다시 읽을 때도 그 값을 돌려준다. (Hotopay::setConfig(), _getFreshConfig() 참고)
      *
-     * @param string $tablePrefix 저장하는 쿼리까지 확인할 때 tempTable('module_config')이 반환한 접두사
+     * @param string $tablePrefix 실제 쿼리와 캐시까지 확인할 때 tempTable('module_config')이 반환한 접두사. 사이트의 캐시에
+     *                            테스트용 설정이 남지 않도록, 이 프로세스의 캐시 접두사도 함께 바꾼다.
      */
     public static function blockConfigSaving(string $tablePrefix = ''): void
     {
+        if ($tablePrefix !== self::$_configTablePrefix)
+        {
+            $property = new \ReflectionProperty(Cache::class, '_prefix');
+            $property->setValue(null, $tablePrefix . substr(Cache::getPrefix(), strlen(self::$_configTablePrefix)));
+            (new \ReflectionProperty(Cache::class, '_group_versions'))->setValue(null, []);
+        }
         self::$_configTablePrefix = $tablePrefix;
+        self::$_storedConfig = null;
+        $GLOBALS['_module_instances_']['ModuleModel'] = new class('module') extends \ModuleModel {
+            public static function getModuleConfig($module)
+            {
+                return $module === 'hotopay' ? Fixture::loadStoredConfig() : parent::getModuleConfig($module);
+            }
+        };
         $GLOBALS['_module_instances_']['ModuleController'] = new class('module') extends \ModuleController {
             public function insertModuleConfig($module, $config)
             {
-                return $module === 'hotopay' ? Fixture::saveConfigToTempTable($config) : parent::insertModuleConfig($module, $config);
+                return $module === 'hotopay' ? Fixture::saveStoredConfig($config) : parent::insertModuleConfig($module, $config);
             }
         };
     }
 
-    /** blockConfigSaving()에 임시 접두사를 지정했을 때만 그 테이블에 저장한다. */
-    public static function saveConfigToTempTable(object $config): \BaseObject
+    /** 임시 접두사를 지정했으면 그 테이블에, 아니면 메모리에만 저장한다. */
+    public static function saveStoredConfig(object $config): \BaseObject
     {
-        if (self::$_configTablePrefix === '')
+        self::$_storedConfig = clone $config;
+        return self::$_configTablePrefix === '' ? new \BaseObject() : self::_withConfigTable(fn() => (new \ModuleController())->insertModuleConfig('hotopay', $config));
+    }
+
+    /** saveStoredConfig()로 저장한 설정을 읽는다. 아직 저장하지 않았으면 사이트의 설정을 읽는다. */
+    public static function loadStoredConfig(): ?object
+    {
+        if (self::$_storedConfig === null)
         {
-            return new \BaseObject();
+            return \ModuleModel::getModuleConfig('hotopay');
         }
+        return self::$_configTablePrefix === '' ? clone self::$_storedConfig : self::_withConfigTable(fn() => \ModuleModel::getModuleConfig('hotopay'));
+    }
+
+    /**
+     * 다른 프로세스에서 관리자가 설정을 저장한 것처럼 임시 테이블의 행만 고친다.
+     *
+     * 이 프로세스의 메모리와 캐시에는 이전 설정이 그대로 남는다.
+     */
+    public static function changeConfigRow(array $values): void
+    {
+        $config = self::storedConfigRow(self::$_configTablePrefix);
+        foreach ($values as $name => $value)
+        {
+            $config->$name = $value;
+        }
+        self::_withConfigTable(fn() => self::query('UPDATE `module_config` SET config = ? WHERE module = ?', [serialize($config), 'hotopay']));
+    }
+
+    /** 임시 테이블에 저장된 설정을 캐시를 거치지 않고 읽는다. */
+    public static function storedConfigRow(string $tablePrefix): object
+    {
+        $rows = DB::getInstance()->getHandle()->query("SELECT module, config FROM `{$tablePrefix}module_config`")->fetchAll(\PDO::FETCH_OBJ);
+        if (array_column($rows, 'module') !== ['hotopay'])
+        {
+            throw new \RuntimeException('임시 테이블에 hotopay 설정이 하나만 있어야 합니다: ' . json_encode(array_column($rows, 'module')));
+        }
+        return unserialize($rows[0]->config);
+    }
+
+    private static function _withConfigTable(callable $callback): mixed
+    {
         $previous = self::useTablePrefix(self::$_configTablePrefix);
         try
         {
-            return (new \ModuleController())->insertModuleConfig('hotopay', $config);
+            return $callback();
         }
         finally
         {
@@ -304,6 +345,7 @@ class Fixture
     {
         $property = new \ReflectionProperty(\Hotopay::class, '_config_cache');
         $property->setValue(null, null);
+        self::$_storedConfig = null;
         unset($GLOBALS['__ModuleConfig__']['hotopay']);
         $config = clone \HotopayModel::getInstance()->getConfig();
         foreach ($values + [
@@ -361,6 +403,8 @@ class Fixture
         {
             $config->$key = $value;
         }
+        unset($GLOBALS['__ModuleConfig__']['hotopay']);
+        self::saveStoredConfig($config);
         $property->setValue(null, $config);
         return $config;
     }
@@ -436,7 +480,7 @@ class Fixture
         self::$_products[] = $productSrl;
         self::insert('hotopay_product', $values + [
             'product_srl' => $productSrl, 'product_name' => '테스트 상품', 'product_des' => '', 'product_status' => 'selling', 'product_pic_src' => '',
-            'product_sale_price' => 1000, 'product_original_price' => 1000, 'product_option' => '', 'product_buyer_group' => 0, 'member_srl' => self::ADMIN_SRL,
+            'product_sale_price' => 1000, 'product_original_price' => 1000, 'product_option' => '', 'product_buyer_group' => 0, 'member_srl' => self::adminSrl(),
             'tax_rate' => 0, 'is_billing' => 'N', 'allow_use_point' => 'Y', 'extra_vars' => serialize(new \stdClass()), 'regdate' => time(),
         ]);
         return $productSrl;
@@ -646,7 +690,7 @@ class Fixture
     public static function adminAlerts(int $srl): array
     {
         return array_column(self::query("SELECT content FROM `member_message` WHERE receiver_srl = ? AND sender_srl = ? AND message_type = 'R' AND (content LIKE ? OR content LIKE ?) ORDER BY message_srl",
-            [self::ADMIN_SRL, self::ADMIN_SRL, sprintf('%%주문번호: HT%04d<br%%', $srl), '%구독 번호: #' . $srl . '<br%']), 'content');
+            [self::adminSrl(), self::adminSrl(), sprintf('%%주문번호: HT%04d<br%%', $srl), '%구독 번호: #' . $srl . '<br%']), 'content');
     }
 
     /** @return string[] 회원이 받은 쪽지 제목 */
