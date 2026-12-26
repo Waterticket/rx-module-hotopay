@@ -345,6 +345,36 @@ class HttpPgClientTest extends TestCase
         self::assertSame(['HTR9D20260101', 'HTR9D20260101'], [$orderId, end($requests)->json->PCD_PAY_OID]);
     }
 
+    /** 자정을 넘겨 결제한 주문은 주문일이 아닌 승인일로 환불해야 한다. */
+    public function testPaypleRefundUsesApprovalDate(): void
+    {
+        Pg::onPaypleAuth();
+        MockPgServer::on('POST', Pg::PAYPLE . 'PayAct.php', 200, ['PCD_PAY_RST' => 'success', 'PCD_PAY_CODE' => 'PAYC0000', 'PCD_PAY_MSG' => '환불']);
+        $order = fn(string $payData) => Fixture::purchase(Fixture::member(), ['pay_method' => 'paypl_card', 'is_billing' => 'Y', 'pay_status' => 'DONE', 'pay_data' => $payData, 'regdate' => mktime(23, 59, 0, 3, 4, 2026)]);
+        $lastDate = function (): int {
+            $requests = MockPgServer::requests(Pg::PAYPLE . 'PayAct.php');
+            return end($requests)->json->PCD_PAY_DATE;
+        };
+        foreach ([
+            '{"PCD_PAY_TIME":"20260305000100"}' => 20260305,
+            '{"PCD_PAY_TIME":"2026-03-05 00:01:00"}' => 20260305,
+            '[{"PCD_PAY_TIME":"20260305000100"}]' => 20260305,
+            '' => 20260304,
+            '{}' => 20260304,
+            '[]' => 20260304,
+            '{"PCD_PAY_TIME":"20261399"}' => 20260304,
+        ] as $payData => $expected)
+        {
+            self::assertSame(0, (new \Payple())->cancelOrder((int)$order($payData)->purchase_srl, '사유')->error);
+            self::assertSame($expected, $lastDate(), '저장된 데이터: ' . $payData);
+        }
+
+        // 정기결제 등록에 실패하면 승인 응답을 주문에 저장하기 전에 취소한다.
+        $driver = \Rhymix\Modules\Hotopay\Drivers\PaymentGatewayRegistry::getByCode('payple');
+        $output = Fixture::accessible(new \ReflectionMethod($driver, '_compensate'))->invoke($driver, new \Payple(), $order(Pg::payplePayData()), (object)['PCD_PAY_TIME' => '20260305000100'], []);
+        self::assertSame([false, 20260305], [$output->data['compensation_failed'], $lastDate()]);
+    }
+
     public function testPaypleRefundVerification(): void
     {
         $purchase = Fixture::purchase(Fixture::member(), ['pay_method' => 'paypl_card', 'pay_status' => 'DONE', 'pay_data' => '{"PCD_PAY_TIME":"20260102030405"}']);

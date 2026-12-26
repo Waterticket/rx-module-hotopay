@@ -46,22 +46,27 @@ class Payple extends Hotopay {
         return $result;
     }
 
+    /**
+     * 페이플의 승인 응답에서 승인일(Ymd)을 반환한다. 승인일이 없거나 올바르지 않으면 null을 반환한다.
+     *
+     * @param mixed $payment
+     */
+    private function _getApprovalDate($payment): ?string
+    {
+        // Older versions may have saved an array of payment responses.
+        if (is_array($payment)) $payment = end($payment);
+        $date = substr(preg_replace('/[^0-9]/', '', $payment->PCD_PAY_TIME ?? ''), 0, 8);
+        return strlen($date) === 8 && checkdate((int) substr($date, 4, 2), (int) substr($date, 6, 2), (int) substr($date, 0, 4)) ? $date : null;
+    }
+
     /** PAY_DATE list responses include current state and remaining balance (single lookup does not). */
     public function getVerifiedRefund(object $purchase): object
     {
         $config = $this->getConfig();
-        $saved = json_decode($purchase->pay_data ?? '');
-        // Older versions may have saved an array of payment responses.
-        if (is_array($saved)) $saved = end($saved);
-        $time = preg_replace('/[^0-9]/', '', $saved->PCD_PAY_TIME ?? '');
-        if (strlen($time) < 8)
+        $date = $this->_getApprovalDate(json_decode($purchase->pay_data ?? ''));
+        if ($date === null)
         {
-            throw new RuntimeException('Stored Payple approval date is missing.');
-        }
-        $date = substr($time, 0, 8);
-        if (!checkdate((int) substr($date, 4, 2), (int) substr($date, 6, 2), (int) substr($date, 0, 4)))
-        {
-            throw new RuntimeException('Invalid Payple approval date.');
+            throw new RuntimeException('Stored Payple approval date is missing or invalid.');
         }
         $auth = $this->requestJson('/php/auth.php', [
             'cst_id' => $config->payple_cst_id,
@@ -258,7 +263,10 @@ class Payple extends Hotopay {
         return $output_obj;
     }
 
-    public function cancelOrder($purchase_srl, $cancel_reason, $cancel_amount = -1)
+    /**
+     * @param ?object $payment 아직 주문에 저장하지 않은 승인 응답. 생략하면 저장된 결제 데이터를 사용합니다.
+     */
+    public function cancelOrder($purchase_srl, $cancel_reason, $cancel_amount = -1, ?object $payment = null)
     {
         $config = $this->getConfig();
         $http_host = $_SERVER['HTTP_HOST'];
@@ -306,7 +314,8 @@ class Payple extends Hotopay {
             "PCD_REFUND_KEY" => $config->payple_refund_key,
             "PCD_PAYCANCEL_FLAG" => 'Y',
             "PCD_PAY_OID" => $order_id,
-            "PCD_PAY_DATE" => intval(date("Ymd", $purchase->regdate)),
+            // 자정을 넘겨 결제하면 주문일과 승인일이 다르다. 승인일이 저장되지 않은 이전 주문은 주문일을 사용한다.
+            "PCD_PAY_DATE" => intval($this->_getApprovalDate($payment ?? json_decode($purchase->pay_data ?? '')) ?? date("Ymd", $purchase->regdate)),
             "PCD_REFUND_TOTAL" => $cancel_amount,
         );
 

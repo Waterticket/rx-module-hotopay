@@ -213,7 +213,7 @@ class PaypleDriver extends AbstractPaymentGateway
     {
         try
         {
-            $compensationFailed = $payple->cancelOrder($purchase->purchase_srl, '정기결제 등록 실패로 인한 자동 취소')->error != 0;
+            $compensationFailed = $payple->cancelOrder($purchase->purchase_srl, '정기결제 등록 실패로 인한 자동 취소', -1, $maskedPayment)->error != 0;
         }
         catch (\Throwable $e)
         {
