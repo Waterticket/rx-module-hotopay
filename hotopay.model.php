@@ -168,7 +168,7 @@ class HotopayModel extends Hotopay
         $args = new stdClass();
         $args->option_srl = $option_srl;
         $output = executeQuery('hotopay.getOptions', $args);
-        if(!$output->toBool())
+        if(!$output->toBool() || empty($output->data))
         {
             return new \BaseObject(-1, "결제 데이터가 존재하지 않습니다.");
         }
@@ -1337,12 +1337,17 @@ class HotopayModel extends Hotopay
         return new BaseObject();
     }
 
-    public static function getCartItemList()
+    /**
+     * 전체 회원의 카트 목록을 가져온다.
+     *
+     * @param object|null $obj page, member_srl(배열 가능), product_srl, product_name
+     */
+    public static function getCartItemList(?object $obj = null)
     {
-        $args = new \stdClass();
-        $args->order_type = "desc";
+        $obj = $obj ?? new \stdClass();
+        $obj->order_type = $obj->order_type ?? 'desc';
 
-        $output = executeQueryArray('hotopay.getCartItemList', $args);
+        $output = executeQueryArray('hotopay.getCartItemList', $obj);
         if(!$output->toBool())
         {
             throw new \Rhymix\Framework\Exceptions\DBError(sprintf("DB Error: %s in %s line %s", $output->getMessage(), __FILE__, __LINE__));

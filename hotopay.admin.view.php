@@ -27,6 +27,33 @@ class HotopayAdminView extends Hotopay
 		Context::set('update_needed', (int)$update_needed);
 	}
 
+	/**
+	 * 검색 대상과 검색어를 목록 쿼리의 조건으로 옮긴다. 허용하지 않은 검색 대상은 무시한다.
+	 *
+	 * @param object $args 목록 쿼리에 전달할 변수
+	 * @param array $number_targets 번호로 검색하는 컬럼
+	 * @param array $text_targets 문자열로 검색하는 컬럼
+	 */
+	private function _setSearchCondition(object $args, array $number_targets, array $text_targets = []): void
+	{
+		$search_target = Context::get('search_target');
+		$search_keyword = trim(Context::get('search_keyword') ?? '');
+		if($search_keyword === '')
+		{
+			return;
+		}
+
+		if(in_array($search_target, $number_targets, true))
+		{
+			// 빈 조건은 무시되어 전체 목록이 조회되므로 숫자가 아니면 존재하지 않는 번호를 사용
+			$args->{$search_target} = ctype_digit($search_keyword) ? $search_keyword : -1;
+		}
+		elseif(in_array($search_target, $text_targets, true))
+		{
+			$args->{$search_target} = $search_keyword;
+		}
+	}
+
 	public function dispHotopayAdminDashBoard()
 	{
 		// 현재 설정 상태 불러오기
@@ -51,6 +78,43 @@ class HotopayAdminView extends Hotopay
 		Context::set('last_week', $last_week);
 		Context::set('today', $today);
 		Context::set('yesterday', $yesterday);
+
+		// 최근 7일 일별 매출
+		$daily_sales = array();
+		for($i = 6; $i >= 0; $i--)
+		{
+			$day = strtotime("-{$i} days midnight");
+			$daily_sales[date('Y-m-d', $day)] = $oHotopayAdminModel->getSales($day, strtotime('+1 day', $day) - 1);
+		}
+		Context::set('daily_sales', $daily_sales);
+		Context::set('max_daily_sales', max(array_merge([1], array_map('intval', array_column($daily_sales, 'sum_price')))));
+
+		// 처리가 필요한 주문 수
+		$pending_counts = array();
+		foreach(array('WAITING_FOR_DEPOSIT', 'PENDING', 'REFUNDING') as $pay_status)
+		{
+			$output = executeQuery('hotopay.getSalesAmount', array('pay_status' => $pay_status));
+			if(!$output->toBool())
+			{
+				return $this->createObject(-1, "DB Error: ".$output->message);
+			}
+			$pending_counts[$pay_status] = (int)$output->data->count;
+		}
+		Context::set('pending_counts', $pending_counts);
+
+		$output = executeQueryArray('hotopay.getProductsPage', array('list_count' => 1));
+		if(!$output->toBool())
+		{
+			return $this->createObject(-1, "DB Error: ".$output->message);
+		}
+		Context::set('product_count', (int)$output->total_count);
+
+		$output = executeQueryArray('hotopay.getPurchasesPage', array('list_count' => 6, 'order_type' => 'desc'));
+		if(!$output->toBool())
+		{
+			return $this->createObject(-1, "DB Error: ".$output->message);
+		}
+		Context::set('recent_purchases', $output->data);
 		
 		// 스킨 파일 지정
 		Context::setBrowserTitle('대시보드 - Hotopay');
@@ -318,8 +382,7 @@ class HotopayAdminView extends Hotopay
         $vars = Context::getRequestVars();
         $args = new \stdClass();
         $args->page = $vars->page ? $vars->page : 1;
-        $args->search_target = $vars->search_target ? $vars->search_target : '';
-        $args->search_keyword = $vars->search_keyword ? $vars->search_keyword : '';
+        $this->_setSearchCondition($args, ['subscription_srl', 'member_srl', 'product_srl', 'option_srl', 'billing_key_idx'], ['status']);
 
         $output = HotopayModel::getSubscriptionList($args);
         Context::set('subscription_list', $output->data);
@@ -389,8 +452,7 @@ class HotopayAdminView extends Hotopay
         $vars = Context::getRequestVars();
         $args = new \stdClass();
         $args->page = $vars->page ? $vars->page : 1;
-        $args->search_target = $vars->search_target ? $vars->search_target : '';
-        $args->search_keyword = $vars->search_keyword ? $vars->search_keyword : '';
+        $this->_setSearchCondition($args, ['key_idx']);
 
         $output = HotopayModel::getBillingKeyList($args);
         Context::set('billingkey_list', $output->data);
@@ -460,8 +522,7 @@ class HotopayAdminView extends Hotopay
         $vars = Context::getRequestVars();
         $args = new \stdClass();
         $args->page = $vars->page ? $vars->page : 1;
-        $args->search_target = $vars->search_target ? $vars->search_target : '';
-        $args->search_keyword = $vars->search_keyword ? $vars->search_keyword : '';
+        $this->_setSearchCondition($args, ['product_srl'], ['key_name', 'title']);
 
         $output = HotopayModel::getProductExtraInfoList($args);
         Context::set('productextrainfo_list', $output->data);
@@ -525,7 +586,37 @@ class HotopayAdminView extends Hotopay
         // Context에 세팅
 		Context::set('hotopay_config', $config);
 		
-        $output = HotopayModel::getCartItemList();
+        $args = new \stdClass();
+        $args->page = $vars->page ?: 1;
+
+        $search_target = $vars->search_target;
+        $search_keyword = trim($vars->search_keyword ?? '');
+        if($search_keyword !== '')
+        {
+            switch($search_target)
+            {
+                case 'member_srl':
+                case 'product_srl':
+                    $args->{$search_target} = preg_replace('/[^0-9]/', '', $search_keyword) ?: -1; // 빈 조건은 무시되어 전체 목록이 조회되므로 존재하지 않는 번호를 사용
+                    break;
+
+                case 'product_name':
+                    $args->product_name = $search_keyword;
+                    break;
+
+                case 'nick_name':
+                case 'user_id':
+                    $search_result = executeQueryArray('hotopay.getMemberSrlBySearch', array($search_target => $search_keyword));
+                    if(!$search_result->toBool())
+                    {
+                        return $this->createObject(-1, "DB Error: ".$search_result->message);
+                    }
+                    $args->member_srl = array_column($search_result->data, 'member_srl') ?: array(-1);
+                    break;
+            }
+        }
+
+        $output = HotopayModel::getCartItemList($args);
         Context::set('cart_item_list', $output->data);
         Context::set('total_count', $output->total_count);
         Context::set('total_page', $output->total_page);

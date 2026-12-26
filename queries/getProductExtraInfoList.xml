@@ -6,9 +6,9 @@
         <column name="*" />
     </columns>
     <conditions>
-            <condition operation="equal" column="key_name" var="key_name" filter="varchar" />
+            <condition operation="like" column="key_name" var="key_name" />
             <condition operation="equal" column="product_srl" var="product_srl" filter="number" pipe="and" />
-            <condition operation="equal" column="title" var="title" filter="varchar" pipe="and" />
+            <condition operation="like" column="title" var="title" pipe="and" />
     </conditions>
     <navigation>
         <index var="sort_index" default="info_srl" order="order_type" />

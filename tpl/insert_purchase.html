@@ -17,17 +17,18 @@
 	<input type="hidden" name="success_return_url" value="{getUrl('','module','admin','act','dispHotopayAdminPurchaseList')}" />
 	<input type="hidden" name="xe_validator_id" value="modules/hotopay/tpl/config/1" />
 	
-    <h1>결제 데이터 등록</h1>
 
 	<div class="message {$XE_VALIDATOR_MESSAGE_TYPE}" cond="$XE_VALIDATOR_MESSAGE && $XE_VALIDATOR_ID == 'modules/hotopay/tpl/config/1'">
 		<p>{$XE_VALIDATOR_MESSAGE}</p>
 	</div>
 
+    <section class="section">
+    <h1>결제 정보</h1>
     <div class="x_control-group">
         <label class="x_control-label" for="target_member_srl">멤버 SRL</label>
         <div class="x_controls">
-            <input type="number" name="target_member_srl" id="target_member_srl"><br>
-            멤버 SRL입니다
+            <input type="number" name="target_member_srl" id="target_member_srl">
+            <p class="x_help-block">멤버 SRL입니다</p>
         </div>
     </div>
 
@@ -38,35 +39,36 @@
                 <!--@foreach($products as $item)-->
                     <option value="{$item->product_srl}"><strong>{$item->product_name}</strong> ({$item->product_srl})</option>
                 <!--@endforeach-->
-            </select><br>
-            상품 SRL입니다.
+            </select>
+            <p class="x_help-block">상품 SRL입니다.</p>
         </div>
     </div>
 
     <div class="x_control-group">
         <label class="x_control-label" for="option_srl">옵션 번호</label>
         <div class="x_controls">
-            <input type="number" name="option_srl" id="option_srl" value="0"><br>
-            옵션 번호입니다. 0부터 시작합니다.
+            <input type="number" name="option_srl" id="option_srl" value="0">
+            <p class="x_help-block">옵션 번호입니다. 0부터 시작합니다.</p>
         </div>
     </div>
 
     <div class="x_control-group">
         <label class="x_control-label" for="purchase_price">결제금액</label>
         <div class="x_controls">
-            <input type="number" name="purchase_price" id="purchase_price" value="0"><br>
-            결제금액입니다.
+            <input type="number" name="purchase_price" id="purchase_price" value="0">
+            <p class="x_help-block">결제금액입니다.</p>
         </div>
     </div>
     
     <div class="x_control-group">
         <label class="x_control-label" for="purchase_date">결제일</label>
         <div class="x_controls">
-            <input type="text" name="purchase_date" id="purchase_date" value="{date('Ymd')}"><br>
-            결제일입니다. yyyymmdd 형식으로 입력해주세요.
+            <input type="text" name="purchase_date" id="purchase_date" value="{date('Ymd')}">
+            <p class="x_help-block">결제일입니다. yyyymmdd 형식으로 입력해주세요.</p>
         </div>
     </div>
-	
+    </section>
+
 	<div class="btnArea x_clearfix">
 		<button type="submit" class="x_btn x_btn-primary x_pull-right">{$lang->cmd_registration}</button>
 	</div>

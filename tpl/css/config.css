@@ -1,42 +1,1033 @@
-.no-block {
-    display: inline !important;
+/* Hotopay 관리자 화면. 코어 관리자 CSS가 나중에 로드되므로 #content로 범위를 좁혀 우선순위를 확보한다. */
+
+.x > .body > #content {
+    --ht-primary: #d93644;
+    --ht-primary-dark: #bb2835;
+    --ht-primary-soft: #fdecee;
+    --ht-text: #24292f;
+    --ht-muted: #69707a;
+    --ht-line: #e6e8ec;
+    --ht-head: #f8f9fb;
+    min-height: calc(100vh - 100px);
+    padding: 24px;
+    background: #f3f4f6;
+    color: var(--ht-text);
+    font-size: 14px;
+    line-height: 1.6;
 }
 
-.ht-table {
+#content a {
+    color: var(--ht-primary);
+}
+
+#content a:focus-visible,
+#content button:focus-visible,
+#content input:focus-visible,
+#content select:focus-visible,
+#content textarea:focus-visible {
+    outline: 2px solid var(--ht-primary);
+    outline-offset: 1px;
+}
+
+/* 상단 제목과 메뉴 */
+#content .ht-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    margin: 0 0 16px;
+}
+
+#content .ht-header h1 {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.4;
+    color: var(--ht-text);
+}
+
+#content .ht-breadcrumb {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ht-muted);
+}
+
+#content .ht-pro {
+    padding: 1px 7px;
+    border-radius: 3px;
+    background: #fff3cd;
+    color: #7a5700;
+    font-size: 11px;
+}
+
+#content .ht-nav {
+    margin: 0 0 20px;
+    padding: 8px;
+    border: 1px solid var(--ht-line);
+    border-radius: 4px;
+    background: #fff;
+}
+
+#content .ht-nav ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+#content .ht-nav a {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 12px;
+    border-radius: 4px;
+    color: var(--ht-text);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+#content .ht-nav a i {
+    color: var(--ht-muted);
+    font-size: 16px;
+}
+
+#content .ht-nav a:hover {
+    background: #f3f4f6;
+}
+
+#content .ht-nav a.is-active {
+    background: var(--ht-primary-soft);
+    color: var(--ht-primary-dark);
+    font-weight: 600;
+}
+
+#content .ht-nav a.is-active i {
+    color: inherit;
+}
+
+/* 카드. 설정 화면의 .section도 같은 모양을 쓴다. */
+#content .ht-card,
+#content .section {
+    box-sizing: border-box;
+    min-width: 0;
+    margin: 0 0 20px;
+    border: 1px solid var(--ht-line);
+    border-radius: 4px;
+    background: #fff;
+}
+
+#content .ht-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px 16px;
+    min-height: 34px;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--ht-line);
+}
+
+#content .ht-card-head h2 {
+    margin: 0;
+    font-size: 16px;
+    color: var(--ht-text);
+}
+
+#content .ht-card-head h2 em,
+#content .ht-muted {
+    color: var(--ht-muted);
+    font-size: 13px;
+    font-weight: 400;
+}
+
+#content .ht-card-head h2 em {
+    margin-left: 4px;
+    font-size: 14px;
+}
+
+#content .ht-card-foot {
+    padding: 14px 24px;
+    border-top: 1px solid var(--ht-line);
+}
+
+#content .ht-card-body {
+    padding: 20px 24px;
+}
+
+#content .ht-more {
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+#content .section > h1 {
+    margin: 0;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--ht-line);
+    font-size: 16px;
+    line-height: 34px;
+    color: var(--ht-text);
+}
+
+#content .section.collapsed > h1 {
+    border-bottom: 0;
+}
+
+#content .section > h1 > .snToggle {
+    top: 50%;
+    right: 16px;
+    bottom: auto;
+    margin-top: -16px;
+}
+
+#content .section > h2 {
+    margin: 0;
+    padding: 10px 24px;
+    border: solid var(--ht-line);
+    border-width: 1px 0;
+    background: var(--ht-head);
+    font-size: 14px;
+    color: var(--ht-text);
+}
+
+/* 대시보드 */
+#content .ht-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+#content .ht-stats .ht-card {
+    margin: 0;
+}
+
+#content .ht-stat {
+    padding: 20px 22px;
+}
+
+#content .ht-stat p {
+    margin: 0;
+}
+
+#content .ht-stat-label {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 8px;
+    color: var(--ht-muted);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+#content .ht-stat-label span {
+    font-size: 12px;
+    font-weight: 400;
+}
+
+#content .ht-stat .ht-stat-value {
+    margin: 8px 0 4px;
+    font-size: 26px;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -.02em;
+}
+
+#content .ht-stat-value small {
+    margin-left: 2px;
+    color: var(--ht-muted);
+    font-size: 14px;
+    font-weight: 500;
+}
+
+#content .ht-stat-sub {
+    color: var(--ht-muted);
+    font-size: 13px;
+}
+
+#content .ht-stat-comp {
+    font-size: 12px;
+    word-break: keep-all;
+    color: var(--ht-muted);
+}
+
+#content .ht-stat-sub + .ht-stat-comp {
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--ht-line);
+}
+
+#content .ht-stat-comp.positive {
+    color: #17803d;
+}
+
+#content .ht-stat-comp.negative {
+    color: var(--ht-primary-dark);
+}
+
+#content .ht-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 8fr) minmax(0, 5fr);
+    gap: 20px;
+    margin-bottom: 20px;
+}
+
+#content .ht-grid.ht-grid-even {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-bottom: 0;
+}
+
+#content .ht-grid .ht-card {
+    margin: 0;
+}
+
+#content .ht-chart {
+    display: flex;
+    align-items: flex-end;
+    min-height: 200px;
+    margin: 0;
+    padding: 24px 16px 20px;
+    list-style: none;
+}
+
+#content .ht-chart li {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    align-items: center;
+    min-width: 0;
+    line-height: 20px;
+}
+
+#content .ht-chart-value {
+    font-size: 12px;
+    font-weight: 600;
+}
+
+#content .ht-chart-bar {
+    width: 44px;
+    max-width: 70%;
+    min-height: 4px;
+    margin: 6px 0 8px;
+    border-radius: 3px 3px 0 0;
+    background: var(--ht-primary);
+}
+
+#content .ht-chart-label {
+    color: var(--ht-muted);
+    font-size: 13px;
+}
+
+#content .ht-pending {
+    margin: 0;
+    padding: 14px 12px;
+    list-style: none;
+}
+
+#content .ht-pending a {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px;
+    border-radius: 4px;
+    color: var(--ht-text);
+    text-decoration: none;
+}
+
+#content .ht-pending a:hover {
+    background: var(--ht-head);
+}
+
+#content .ht-pending i {
+    width: 36px;
+    border-radius: 4px;
+    background: var(--ht-primary-soft);
+    color: var(--ht-primary);
+    font-size: 18px;
+    line-height: 36px;
+    text-align: center;
+}
+
+#content .ht-pending strong {
+    margin-left: auto;
+    font-size: 18px;
+}
+
+#content .ht-info {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 10px 24px;
+    margin: 0;
+    padding: 20px 24px;
+}
+
+#content .ht-info dt {
+    color: var(--ht-muted);
+    font-weight: 500;
+}
+
+#content .ht-info dd {
+    margin: 0;
+    text-align: right;
+}
+
+/* 표 */
+#content .ht-scroll {
+    overflow-x: auto;
+}
+
+#content .x_table {
     width: 100%;
-    max-width: 800px;
-    border: 1px solid black;
+    margin: 0;
+    border: 0;
+    font-size: 14px;
 }
 
-.ht-table thead tr{
-    background-color: lightgray;
+#content .x_table th,
+#content .x_table td {
+    padding: 13px 12px;
+    border-top: 1px solid var(--ht-line);
+    background: transparent;
+    font-size: 14px;
+    line-height: 20px;
+    vertical-align: middle;
 }
 
-.ht-table tbody tr{
-    border-top: 1px solid black;
+#content .x_table th:first-child,
+#content .x_table td:first-child {
+    padding-left: 24px;
 }
 
-.ht-table tbody td{
-    border-left: 1px solid black;
-    padding-left: 10px;
+#content .x_table th:last-child,
+#content .x_table td:last-child {
+    padding-right: 24px;
 }
 
-.paystatus.DONE, .paystatus.APPROVED {
-    color: green;
+#content .x_table thead th {
+    border-top: 0;
+    background: var(--ht-head);
+    color: var(--ht-muted);
+    font-size: 13px;
+    white-space: nowrap;
 }
 
-.paystatus.PENDING, .paystatus.WAITING_FOR_DEPOSIT {
-    color: blue;
+#content .x_table thead th a {
+    color: inherit;
 }
 
-.message.pro {
-    border-color: rgb(255, 71, 87);
-    color: rgb(203, 44, 57);
-    background-color: rgb(255, 255, 255);
+#content .x_table tbody tr:hover > td {
+    background: #fafbfc;
+}
+
+#content .x_table .ht-num {
+    text-align: right;
+}
+
+#content .x_table .ht-empty {
+    padding: 48px 24px;
+    color: var(--ht-muted);
+    text-align: center;
+}
+
+#content .ht-strong {
+    font-weight: 600;
+}
+
+#content .ht-thumb {
+    display: block;
+    width: 48px;
+    height: 48px;
+    border: 1px solid var(--ht-line);
+    border-radius: 4px;
+    background: var(--ht-head);
+    object-fit: cover;
+}
+
+#content .ht-sub {
+    display: block;
+    color: var(--ht-muted);
+    font-size: 13px;
+}
+
+#content .ht-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+#content .ht-actions form {
+    margin: 0;
+}
+
+/* 상태 배지 */
+#content .paystatus {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 3px;
+    background: #eef0f3;
+    color: #545b65;
+    font-size: 13px;
+    font-weight: 600;
+    line-height: 20px;
+    white-space: nowrap;
+}
+
+#content .paystatus.DONE,
+#content .paystatus.APPROVED,
+#content .paystatus.ACTIVE {
+    background: #e6f6ec;
+    color: #17703a;
+}
+
+#content .paystatus.PENDING,
+#content .paystatus.PENDING_RENEW,
+#content .paystatus.WAITING_FOR_DEPOSIT {
+    background: #e8f1fd;
+    color: #1d5fb4;
+}
+
+#content .paystatus.REFUNDING {
+    background: #fff3dc;
+    color: #865300;
+}
+
+#content .paystatus.FAILED,
+#content .paystatus.FAILED_INITIAL,
+#content .paystatus.FAILED_RENEW,
+#content .paystatus.OUT_OF_STOCK {
+    background: var(--ht-primary-soft);
+    color: var(--ht-primary-dark);
+}
+
+/* 버튼 */
+#content .x_btn {
+    box-sizing: border-box;
+    display: inline-block;
+    min-height: 36px;
+    padding: 7px 14px;
+    border: 1px solid #d5d9df;
+    border-radius: 4px;
+    background: #fff;
+    box-shadow: none;
+    color: var(--ht-text);
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 20px;
+    text-shadow: none;
+    white-space: nowrap;
+}
+
+#content .x_btn:hover {
+    background: #f3f4f6;
+}
+
+#content .x_btn.x_btn-primary,
+#content .x_btn.x_btn-inverse {
+    border-color: var(--ht-primary);
+    background: var(--ht-primary);
+    color: #fff;
+    font-weight: 600;
+}
+
+#content .x_btn.x_btn-primary:hover,
+#content .x_btn.x_btn-inverse:hover {
+    border-color: var(--ht-primary-dark);
+    background: var(--ht-primary-dark);
+}
+
+#content .x_btn.x_btn-danger {
+    border-color: #f1b9be;
+    background: #fff;
+    color: var(--ht-primary-dark);
+}
+
+#content .x_btn.x_btn-danger:hover {
+    background: var(--ht-primary-soft);
+}
+
+#content .x_table .x_btn {
+    min-width: 0;
+    min-height: 32px;
+    padding: 5px 11px;
+    font-size: 13px;
+}
+
+/* 입력 요소 */
+#content input[type="text"],
+#content input[type="password"],
+#content input[type="number"],
+#content input[type="search"],
+#content select,
+#content textarea {
+    box-sizing: border-box;
+    width: 360px;
+    max-width: 100%;
+    height: 38px;
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid #d5d9df;
+    border-radius: 4px;
+    background-color: #fff;
+    box-shadow: none;
+    color: var(--ht-text);
+    font-size: 14px;
+    line-height: 20px;
+}
+
+#content input[type="number"] {
+    width: 160px;
+}
+
+#content textarea {
+    height: auto;
+    min-height: 100px;
+}
+
+#content select {
+    width: auto;
+    min-width: 160px;
+    padding: 0 10px;
+}
+
+#content input[readonly] {
+    background-color: #f3f4f6;
+    color: var(--ht-muted);
+}
+
+#content input[type="checkbox"],
+#content input[type="radio"] {
+    width: 16px;
+    height: 16px;
+    margin: 0 4px 0 0;
+    vertical-align: -3px;
+    accent-color: var(--ht-primary);
+}
+
+/* 설정 폼 */
+#content form.x_form-horizontal {
+    margin: 0;
+}
+
+#content .x_form-horizontal .x_control-group {
+    display: flex;
+    gap: 24px;
+    margin: 0;
+    padding: 18px 24px;
+    border-top: 1px solid var(--ht-line);
+}
+
+#content .x_form-horizontal h1 + .x_control-group,
+#content .x_form-horizontal h2 + .x_control-group {
+    border-top: 0;
+}
+
+#content .x_form-horizontal .x_control-group::before,
+#content .x_form-horizontal .x_control-group::after {
+    display: none;
+}
+
+#content .x_form-horizontal .x_control-label {
+    float: none;
+    flex: 0 0 200px;
+    width: auto;
+    padding: 8px 0;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 22px;
+    text-align: left;
+}
+
+#content .x_form-horizontal .x_controls {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    line-height: 38px;
+}
+
+#content .x_form-horizontal .x_controls > input + br,
+#content .x_form-horizontal .x_controls > select + br,
+#content .x_form-horizontal .x_controls > textarea + br,
+#content .x_form-horizontal .x_controls > label + br,
+#content .x_form-horizontal .x_controls > p + br,
+#content .x_form-horizontal .x_controls > p:empty {
+    display: none;
+}
+
+#content .x_form-horizontal .x_controls label {
+    padding: 8px 0;
+    font-size: 14px;
+    line-height: 22px;
+}
+
+#content .x_form-horizontal .x_controls label.no-block {
+    display: inline-block !important;
+    margin: 0 6px 6px 0;
+    padding: 7px 12px;
+    border: 1px solid var(--ht-line);
+    border-radius: 4px;
+}
+
+#content .x_form-horizontal .x_controls p,
+#content .x_form-horizontal .x_controls ul {
+    margin: 0;
+    padding: 8px 0;
+    line-height: 22px;
+    overflow-wrap: anywhere;
+}
+
+#content .x_form-horizontal .x_controls ul {
+    list-style: none;
+}
+
+#content .x_form-horizontal .x_controls .x_help-block {
+    padding: 4px 0 0;
+    color: var(--ht-muted);
+    font-size: 13px;
+    line-height: 20px;
+}
+
+#content #mid_list {
+    max-height: 280px;
+    padding: 6px 14px;
+    overflow-y: auto;
+    border: 1px solid var(--ht-line);
+    border-radius: 4px;
+}
+
+#content .btnArea {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+/* 상품 옵션 표 */
+#content #product_option {
+    border: 1px solid var(--ht-line);
+}
+
+#content #product_option th,
+#content #product_option td {
+    padding: 10px;
+}
+
+#content #product_option td > a {
+    white-space: nowrap;
+}
+
+#content #product_option input[type="text"],
+#content #product_option input[type="number"],
+#content #product_option textarea {
+    width: 100%;
+    min-width: 110px;
+}
+
+#content #product_option textarea {
+    min-height: 60px;
+}
+
+#content .ht-scroll + .x_btn {
+    margin-top: 10px;
+}
+
+/* 검색 */
+#content form.search {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 20px;
+    padding: 16px 24px;
+    border: 1px solid var(--ht-line);
+    border-radius: 4px;
+    background: #fff;
+    text-align: left;
+}
+
+#content form.search input[type="search"],
+#content form.search input[type="text"] {
+    flex: 0 1 320px;
+    min-width: 0;
+}
+
+#content form.search .x_btn {
+    min-width: 72px;
+    min-height: 38px;
+}
+
+/* 페이지 이동 */
+#content .x_pagination {
+    float: none;
+    height: auto;
+    margin: 0;
+    text-align: center;
+}
+
+#content .x_pagination ul {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+    box-shadow: none;
+}
+
+#content .x_pagination ul > li > a {
+    float: none;
+    display: block;
+    min-width: 14px;
+    padding: 0 9px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    background: transparent;
+    color: var(--ht-text);
+    font-size: 14px;
+    line-height: 32px;
+}
+
+#content .x_pagination ul > li > a:hover {
+    background: #f3f4f6;
+}
+
+#content .x_pagination ul > .x_disabled > a {
+    color: #9aa0a9;
+}
+
+#content .x_pagination ul > .x_active > a {
+    background: var(--ht-primary-soft) !important;
+    color: var(--ht-primary-dark);
+    font-size: 14px;
+    line-height: 32px;
+}
+
+/* 안내 문구 */
+#content .message {
+    margin: 0 0 16px;
+    padding: 12px 18px;
+    border: 1px solid #cfe0f7;
+    border-radius: 4px;
+    background: #f1f6fe;
+    color: #1f4f8f;
+}
+
+#content .message p {
+    margin: 0 !important; /* 코어 공통 스타일의 !important를 덮어쓴다. */
+    font-size: 14px;
+}
+
+#content .message.error {
+    border-color: #f5c6cb;
+    background: var(--ht-primary-soft);
+    color: #9c1f2b;
+}
+
+#content .message.success {
+    border-color: #bfe5cd;
+    background: #eefaf2;
+    color: #17703a;
+}
+
+#content .message.pro {
+    border-color: #f5c6cb;
+    background: #fff;
+    color: var(--ht-primary-dark);
+}
+
+/* 결제 데이터 */
+#content .ht-data {
+    display: grid;
+    grid-template-columns: 200px minmax(0, 1fr);
+    margin: 0;
+}
+
+#content .ht-data dt,
+#content .ht-data dd {
+    margin: 0;
+    padding: 12px 24px;
+    border-top: 1px solid var(--ht-line);
+}
+
+#content .ht-data dt {
+    background: var(--ht-head);
+    color: var(--ht-muted);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+#content .ht-data dt:first-of-type,
+#content .ht-data dd:first-of-type {
+    border-top: 0;
+}
+
+#content .ht-data pre {
+    max-height: 420px;
+    margin: 0;
+    padding: 0;
+    overflow: auto;
+    border: 0;
+    background: none;
+    color: var(--ht-text);
+    font-size: 13px;
+    line-height: 20px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+/* 환불 대화상자. jQuery UI가 body 바로 아래로 옮기므로 #content 안에 있지 않다. */
+.ui-dialog.ui-widget {
+    box-sizing: border-box;
+    max-width: calc(100vw - 24px);
+    padding: 0;
+    border: 0;
+    border-radius: 6px;
+    box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+    font-family: inherit;
+}
+
+.ui-dialog .ui-dialog-titlebar {
+    padding: 16px 24px;
+    border: 0;
+    border-bottom: 1px solid #e6e8ec;
+    border-radius: 0;
+    background: #fff;
+}
+
+.ui-dialog .ui-dialog-title {
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.ui-dialog .ui-dialog-titlebar-close {
+    right: 16px;
+}
+
+.ui-dialog #dialog {
+    box-sizing: border-box;
+    padding: 20px 24px;
+    font-size: 14px;
+}
+
+.ui-dialog #dialog form,
+.ui-dialog #dialog fieldset {
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+
+.ui-dialog #dialog .validateTips {
+    margin: 0 0 12px;
+    color: #69707a;
+}
+
+.ui-dialog #dialog .message.error {
+    margin: 0 0 12px;
+    padding: 12px 16px;
+    border: 1px solid #f5c6cb;
+    border-radius: 4px;
+    background: #fdecee;
+    color: #9c1f2b;
+}
+
+.ui-dialog #dialog label {
+    display: block;
+    margin: 12px 0 6px;
+    font-weight: 600;
+}
+
+.ui-dialog #dialog input,
+.ui-dialog #dialog select {
+    box-sizing: border-box;
+    display: block;
+    width: 100%;
+    height: 40px;
+    margin: 0;
+    padding: 8px 12px;
+    border: 1px solid #d5d9df;
+    border-radius: 4px;
+    background: #fff;
+    font-size: 14px;
+}
+
+.ui-dialog #dialog input[type="hidden"] {
+    display: none;
+}
+
+.ui-dialog #dialog input[readonly] {
+    background: #f3f4f6;
+}
+
+.ui-dialog #dialog input[type="submit"] {
+    margin-top: 20px;
+    border-color: #d93644;
+    background: #d93644;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.ui-dialog #dialog input[type="submit"]:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+@media (max-width: 980px) {
+    #content .ht-grid,
+    #content .ht-grid.ht-grid-even {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #content .x_form-horizontal .x_control-group {
+        flex-direction: column;
+        gap: 4px;
+    }
+
+    #content .x_form-horizontal .x_control-label {
+        flex: none;
+    }
+
+    #content .x_form-horizontal .x_controls {
+        width: 100%;
+    }
+}
+
+@media (max-width: 640px) {
+    .x > .body > #content {
+        padding: 16px 12px;
+    }
+
+    #content .ht-nav ul {
+        flex-wrap: nowrap;
+        overflow-x: auto;
+    }
+
+    #content .ht-data {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    #content .ht-data dd {
+        border-top: 0;
+    }
+
+    #content .ht-chart {
+        padding: 20px 4px 16px;
+    }
+
+    #content .ht-chart-value {
+        font-size: 10px;
+    }
 }
 
 .license-icon {
-	background-image: url("https://api.hoto.dev/get/icon.gif"),
-	url("data:image/gif;base64,R0lGODlhAQABAJAAAP8AAAAAACH5BAUQAAAALAAAAAABAAEAAAICBAEAOw==");
-	background-repeat: no-repeat;
+    background-image: url("https://api.hoto.dev/get/icon.gif"),
+    url("data:image/gif;base64,R0lGODlhAQABAJAAAP8AAAAAACH5BAUQAAAALAAAAAABAAEAAAICBAEAOw==");
+    background-repeat: no-repeat;
+}
+
+.hotopay-icon {
+    background-image: url("https://api.hoto.dev/get/hotopay.gif"),
+    url("data:image/gif;base64,R0lGODlhAQABAJAAAP8AAAAAACH5BAUQAAAALAAAAAABAAEAAAICBAEAOw==");
+    background-repeat: no-repeat;
 }

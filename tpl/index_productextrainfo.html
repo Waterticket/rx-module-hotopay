@@ -1,7 +1,5 @@
 <config autoescape="on" />
 <include target="__header.html" />
-<h1>추가입력폼 목록</h1>
-
 {@
     $oMemberModel = getModel('member');
 }
@@ -10,10 +8,25 @@
     <p>{$XE_VALIDATOR_MESSAGE}</p>
 </div>
 
-<table id="productextrainfoList" class="x_table x_table-striped x_table-hover">
-    <caption>
-        <strong>Total: {number_format($total_count)}, Page: {number_format($page)}/{number_format($total_page)}</strong>
-    </caption>
+<form action="./" method="get" class="search" no-error-return-url="true">
+    <input type="hidden" name="module" value="{$module}" />
+    <select name="search_target" title="{$lang->search_target}">
+        <option value="key_name" selected="selected"|cond="$search_target=='key_name'">{$lang->key_name}</option>
+        <option value="product_srl" selected="selected"|cond="$search_target=='product_srl'">{$lang->product_srl}</option>
+        <option value="title" selected="selected"|cond="$search_target=='title'">{$lang->title}</option>
+    </select>
+    <input type="search" required name="search_keyword" value="{htmlspecialchars($search_keyword)}" />
+    <button class="x_btn x_btn-inverse" type="submit">{$lang->cmd_search}</button>
+    <a class="x_btn" href="{getUrl('', 'module', $module, 'act', $act)}">{$lang->cmd_cancel}</a>
+</form>
+
+<section class="ht-card">
+    <div class="ht-card-head">
+        <h2>추가입력폼 목록 <em>{number_format($total_count)}건</em></h2>
+        <a class="x_btn x_btn-inverse" href="{getUrl('','module','admin','act','dispHotopayAdminInsertProductExtraInfo')}">{$lang->cmd_make}</a>
+    </div>
+    <div class="ht-scroll">
+<table id="productextrainfoList" class="x_table">
     <thead>
         <tr>
             <th scope="col">{$lang->no}</th>
@@ -37,17 +50,17 @@
             <td class="nowr">{$val->key_name}</td>
             <td class="nowr">{$val->title}</td>
             <td class="nowr">{$val->value}</td>
-            <td class="nowr"><a href="{getUrl('act','dispHotopayAdminUpdateProductExtraInfo','info_srl',$val->info_srl)}" title="{$lang->cmd_setup}">{$lang->cmd_setup}</a></td>
-            <td class="nowr"><a href="{getUrl('act','dispHotopayAdminDeleteProductExtraInfo','info_srl',$val->info_srl)}" title="{$lang->cmd_delete}">{$lang->cmd_delete}</a></td>
+            <td class="nowr"><a class="x_btn" href="{getUrl('act','dispHotopayAdminUpdateProductExtraInfo','info_srl',$val->info_srl)}" title="{$lang->cmd_setup}">{$lang->cmd_setup}</a></td>
+            <td class="nowr"><a class="x_btn x_btn-danger" href="{getUrl('act','dispHotopayAdminDeleteProductExtraInfo','info_srl',$val->info_srl)}" title="{$lang->cmd_delete}">{$lang->cmd_delete}</a></td>
         </tr>
         <tr cond="!$productextrainfo_list">
-            <td>{$lang->msg_not_exist_data}</td>
+            <td colspan="8" class="ht-empty">{$lang->msg_not_exist_data}</td>
         </tr>
     </tbody>
 </table>
-
-<div class="x_clearfix">
-    <form cond="$page_navigation" action="./" class="x_pagination x_pull-left" no-error-return-url="true" style="margin-top:0">
+    </div>
+    <div class="ht-card-foot" cond="$page_navigation">
+    <form cond="$page_navigation" action="./" class="x_pagination" no-error-return-url="true">
         <input loop="$param => $key, $val" cond="!in_array($key, array('mid', 'vid', 'act'))" type="hidden" name="{$key}" value="{$val}" />
         <ul>
             <li class="x_disabled"|cond="!$page || $page == 1"><a href="{getUrl('page', '')}">&laquo; {$lang->first_page}</a></li>
@@ -78,16 +91,5 @@
             <li class="x_disabled"|cond="$page == $page_navigation->last_page"><a href="{getUrl('page', $page_navigation->last_page)}" title="{$page_navigation->last_page}">{$lang->last_page} &raquo;</a></li>
         </ul>
     </form>
-    <a class="x_pull-right x_btn x_btn-inverse" href="{getUrl('','module','admin','act','dispHotopayAdminInsertProductExtraInfo')}">{$lang->cmd_make}</a>
-</div>
-<form action="./" method="get" class="search center x_input-append" no-error-return-url="true">
-    <input type="hidden" name="module" value="{$module}" />
-    <select name="search_target" title="{$lang->search_target}" style="margin-right:4px">
-        <option value="key_name" selected="selected"|cond="$search_target=='key_name'">{$lang->key_name}</option>
-        <option value="product_srl" selected="selected"|cond="$search_target=='product_srl'">{$lang->product_srl}</option>
-        <option value="title" selected="selected"|cond="$search_target=='title'">{$lang->title}</option>
-    </select>
-    <input type="search" required name="search_keyword" value="{htmlspecialchars($search_keyword)}" />
-    <button class="x_btn x_btn-inverse" type="submit">{$lang->cmd_search}</button>
-    <a class="x_btn" href="{getUrl('', 'module', $module, 'act', $act)}">{$lang->cmd_cancel}</a>
-</form>
+    </div>
+</section>

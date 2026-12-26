@@ -1,8 +1,6 @@
 <config autoescape="on" />
 <include target="__header.html" />
 
-<h1>정기결제 목록</h1>
-
 {@
     $oMemberModel = getModel('member');
     $oHotopayModel = HotopayModel::getInstance();
@@ -11,12 +9,33 @@
 <div cond="$XE_VALIDATOR_MESSAGE" class="message {$XE_VALIDATOR_MESSAGE_TYPE}">
     <p>{$XE_VALIDATOR_MESSAGE}</p>
 </div>
-<div></div>
-<table id="subscriptionList" class="x_table x_table-striped x_table-hover">
-    <p cond="!$isLicenseValid">정기 결제 기능은 Hotopay Pro 부터 사용 가능합니다.</p>
-    <caption>
-        <strong>Total: {number_format($total_count)}, Page: {number_format($page)}/{number_format($total_page)}</strong>
-    </caption>
+
+<div class="message" cond="!$isLicenseValid">
+    <p>정기 결제 기능은 Hotopay Pro 부터 사용 가능합니다.</p>
+</div>
+
+<form action="./" method="get" class="search" no-error-return-url="true">
+    <input type="hidden" name="module" value="{$module}" />
+    <select name="search_target" title="{$lang->search_target}">
+        <option value="subscription_srl" selected="selected"|cond="$search_target=='subscription_srl'">구독 번호</option>
+        <option value="member_srl" selected="selected"|cond="$search_target=='member_srl'">회원 번호</option>
+        <option value="product_srl" selected="selected"|cond="$search_target=='product_srl'">상품 번호</option>
+        <option value="option_srl" selected="selected"|cond="$search_target=='option_srl'">상품 옵션</option>
+        <option value="status" selected="selected"|cond="$search_target=='status'">상태</option>
+        <option value="billing_key_idx" selected="selected"|cond="$search_target=='billing_key_idx'">빌링 키 번호</option>
+    </select>
+    <input type="search" required name="search_keyword" value="{htmlspecialchars($search_keyword)}" />
+    <button class="x_btn x_btn-inverse" type="submit">{$lang->cmd_search}</button>
+    <a class="x_btn" href="{getUrl('', 'module', $module, 'act', $act)}">{$lang->cmd_cancel}</a>
+</form>
+
+<section class="ht-card">
+    <div class="ht-card-head">
+        <h2>정기결제 목록 <em>{number_format($total_count)}건</em></h2>
+        <a class="x_btn x_btn-inverse" href="{getUrl('','module','admin','act','dispHotopayAdminInsertSubscription')}">{$lang->cmd_make}</a>
+    </div>
+    <div class="ht-scroll">
+<table id="subscriptionList" class="x_table">
     <thead>
         <tr>
             <th scope="col">{$lang->subscription_srl}</th>
@@ -43,26 +62,26 @@
             }
             <td class="nowr">{$val->subscription_srl}</td>
             <td class="nowr"><a href="#popup_menu_area" class="member_{$val->member_srl}">{$member_data->nick_name}</a> ({$val->member_srl})</td>
-            <td class="nowr"><a href="{getUrl('act','dispHotopayAdminModifyProduct','product_srl',$val->product_srl)}" target="_blank">{$product_data->product_name}</a></td>
-            <td class="nowr">{$option_data->title} (#{$val->option_srl})</td>
+            <td class="nowr"><a href="{getUrl('act','dispHotopayAdminModifyProduct','product_srl',$val->product_srl)}" target="_blank">{$product_data->product_name ?? '(삭제된 상품)'}</a></td>
+            <td class="nowr">{$option_data->title ?? '(삭제된 옵션)'} (#{$val->option_srl})</td>
             <td class="nowr">{$val->quantity}</td>
             <td class="nowr">{number_format($val->price)}</td>
             <td class="nowr">{$val->period}</td>
             <td class="nowr">{(($val->register_date > 0) ? date("Y-m-d H:i:s", strtotime($val->register_date)) : "-")}</td>
             <td class="nowr">{(($val->last_billing_date > 0) ? date("Y-m-d H:i:s", strtotime($val->last_billing_date)) : "-")}</td>
             <td class="nowr">{(($val->esti_billing_date > 0) ? date("Y-m-d H:i:s", strtotime($val->esti_billing_date)) : "-")}</td>
-            <td class="nowr">{$val->status === 'PENDING' ? '결제 대기중 (PENDING)' : $val->status}</td>
-            <td class="nowr"><a href="{getUrl('act','dispHotopayAdminUpdateSubscription','subscription_srl',$val->subscription_srl)}" title="{$lang->cmd_setup}">{$lang->cmd_setup}</a></td>
-            <td class="nowr"><a href="{getUrl('act','dispHotopayAdminDeleteSubscription','subscription_srl',$val->subscription_srl)}" title="{$lang->cmd_delete}">{$lang->cmd_delete}</a></td>
+            <td class="nowr"><span class="paystatus {$val->status}">{$val->status === 'PENDING' ? '결제 대기중 (PENDING)' : $val->status}</span></td>
+            <td class="nowr"><a class="x_btn" href="{getUrl('act','dispHotopayAdminUpdateSubscription','subscription_srl',$val->subscription_srl)}" title="{$lang->cmd_setup}">{$lang->cmd_setup}</a></td>
+            <td class="nowr"><a class="x_btn x_btn-danger" href="{getUrl('act','dispHotopayAdminDeleteSubscription','subscription_srl',$val->subscription_srl)}" title="{$lang->cmd_delete}">{$lang->cmd_delete}</a></td>
         </tr>
         <tr cond="!$subscription_list">
-            <td>{$lang->msg_not_exist_data}</td>
+            <td colspan="13" class="ht-empty">{$lang->msg_not_exist_data}</td>
         </tr>
     </tbody>
 </table>
-
-<div class="x_clearfix">
-    <form cond="$page_navigation" action="./" class="x_pagination x_pull-left" no-error-return-url="true" style="margin-top:0">
+    </div>
+    <div class="ht-card-foot" cond="$page_navigation">
+    <form cond="$page_navigation" action="./" class="x_pagination" no-error-return-url="true">
         <input loop="$param => $key, $val" cond="!in_array($key, array('mid', 'vid', 'act'))" type="hidden" name="{$key}" value="{$val}" />
         <ul>
             <li class="x_disabled"|cond="!$page || $page == 1"><a href="{getUrl('page', '')}">&laquo; {$lang->first_page}</a></li>
@@ -93,19 +112,5 @@
             <li class="x_disabled"|cond="$page == $page_navigation->last_page"><a href="{getUrl('page', $page_navigation->last_page)}" title="{$page_navigation->last_page}">{$lang->last_page} &raquo;</a></li>
         </ul>
     </form>
-    <a class="x_pull-right x_btn x_btn-inverse" href="{getUrl('','module','admin','act','dispHotopayAdminInsertSubscription')}">{$lang->cmd_make}</a>
-</div>
-<form action="./" method="get" class="search center x_input-append" no-error-return-url="true">
-    <input type="hidden" name="module" value="{$module}" />
-    <select name="search_target" title="{$lang->search_target}" style="margin-right:4px">
-        <option value="subscription_srl" selected="selected"|cond="$search_target=='subscription_srl'">구독 번호</option>
-        <option value="member_srl" selected="selected"|cond="$search_target=='member_srl'">회원 번호</option>
-        <option value="product_srl" selected="selected"|cond="$search_target=='product_srl'">상품 번호</option>
-        <option value="option_srl" selected="selected"|cond="$search_target=='option_srl'">상품 옵션</option>
-        <option value="status" selected="selected"|cond="$search_target=='status'">상태</option>
-        <option value="billing_key_idx" selected="selected"|cond="$search_target=='billing_key_idx'">빌링 키 번호</option>
-    </select>
-    <input type="search" required name="search_keyword" value="{htmlspecialchars($search_keyword)}" />
-    <button class="x_btn x_btn-inverse" type="submit">{$lang->cmd_search}</button>
-    <a class="x_btn" href="{getUrl('', 'module', $module, 'act', $act)}">{$lang->cmd_cancel}</a>
-</form>
+    </div>
+</section>

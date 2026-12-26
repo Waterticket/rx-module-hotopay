@@ -7,11 +7,45 @@
 
 	$validator = new HotopayLicenseValidator();
 	$isLicenseValid = $validator->validate($hotopay_config->hotopay_license_key);
+
+	// 메뉴 액션 => [메뉴 이름, 아이콘, 하위 화면 액션 => 제목]
+	$ht_menus = array(
+		'dispHotopayAdminDashBoard' => array('대시보드', 'xi-chart-bar', array()),
+		'dispHotopayAdminPurchaseList' => array('결제 목록', 'xi-documents', array('dispHotopayAdminInsertPurchase' => '결제 데이터 등록', 'dispHotopayAdminPurchaseData' => '결제 데이터')),
+		'dispHotopayAdminSubscriptionIndex' => array('정기결제 목록', 'xi-repeat', array('dispHotopayAdminInsertSubscription' => '정기결제 추가', 'dispHotopayAdminUpdateSubscription' => '정기결제 수정', 'dispHotopayAdminDeleteSubscription' => '정기결제 삭제')),
+		'dispHotopayAdminBillingKeyIndex' => array('결제수단 목록', 'xi-credit-card', array('dispHotopayAdminInsertBillingKey' => '결제수단 추가', 'dispHotopayAdminUpdateBillingKey' => '결제수단 수정', 'dispHotopayAdminDeleteBillingKey' => '결제수단 삭제')),
+		'dispHotopayAdminCartList' => array('카트 목록', 'xi-cart', array()),
+		'dispHotopayAdminProductList' => array('상품 목록', 'xi-cube', array('dispHotopayAdminInsertProduct' => '상품 등록', 'dispHotopayAdminModifyProduct' => '상품 수정')),
+		'dispHotopayAdminProductExtraInfoIndex' => array('추가입력폼 설정', 'xi-form', array('dispHotopayAdminInsertProductExtraInfo' => '입력폼 추가', 'dispHotopayAdminUpdateProductExtraInfo' => '입력폼 수정', 'dispHotopayAdminDeleteProductExtraInfo' => '입력폼 삭제')),
+		'dispHotopayAdminConfig' => array($lang->cmd_hotopay_general_config, 'xi-cog', array()),
+		'dispHotopayAdminPaymentGatewayConfig' => array('PG 설정', 'xi-wallet', array()),
+		'dispHotopayAdminNotification' => array('알림 설정', 'xi-bell', array()),
+	);
+	$ht_title = $lang->cmd_hotopay;
+	foreach ($ht_menus as $ht_act => $ht_menu):
+		if ($act == $ht_act):
+			$ht_title = $ht_menu[0];
+		elseif (isset($ht_menu[2][$act])):
+			$ht_title = $ht_menu[2][$act];
+		endif;
+	endforeach;
 }
 
-<div class="x_page-header">
-	<h1>{$lang->cmd_hotopay} <!--@if($isLicenseValid)--><span style="color: rgb(247, 188, 38)">Pro</span><!--@endif--></h1>
-</div>
+<header class="ht-header">
+	<div>
+		<p class="ht-breadcrumb">{$lang->cmd_hotopay} <span class="ht-pro" cond="$isLicenseValid">Pro</span></p>
+		<h1>{$ht_title}</h1>
+	</div>
+	<a class="x_btn" href="https://hotopaydocs.hotoproject.com" target="_blank">사용설명서</a>
+</header>
+
+<nav class="ht-nav" aria-label="Hotopay 메뉴">
+	<ul>
+		<!--@foreach($ht_menus as $ht_act => $ht_menu)-->
+		<li><a href="{getUrl('', 'module', 'admin', 'act', $ht_act)}" class="is-active"|cond="$act == $ht_act || isset($ht_menu[2][$act])" aria-current="page"|cond="$act == $ht_act"><i class="{$ht_menu[1]}" aria-hidden="true"></i>{$ht_menu[0]}</a></li>
+		<!--@endforeach-->
+	</ul>
+</nav>
 
 <div class="message update" cond="$update_needed">
     <p>HotoPay 모듈의 새로운 업데이트가 출시되었습니다! <a href="https://github.com/Waterticket/rx-module-hotopay/releases" target="_blank">다운로드</a> <a href="javascript:void(0);" onclick="document.cookie='ht_update_check=; Max-Age=-99999999;';alert('쿠키 삭제 완료!<br><br>새로고침해주세요~')">(업데이트 상태 갱신)</a></p>
@@ -20,19 +54,6 @@
 <div class="message error" cond="version_compare(RX_VERSION, '2.1.2', '<')">
     <p>라이믹스 버전이 2.1.2 이상이여야 합니다. 모듈이 정상 작동하지 않을 수 있습니다.</p>
 </div>
-
-<ul class="x_nav x_nav-tabs">
-	<li class="x_active"|cond="$act == 'dispHotopayAdminDashBoard'"><a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminDashBoard')}">대시보드</a></li>
-	<li class="x_active"|cond="$act == 'dispHotopayAdminConfig'"><a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminConfig')}">{$lang->cmd_hotopay_general_config}</a></li>
-	<li class="x_active"|cond="$act == 'dispHotopayAdminPaymentGatewayConfig'"><a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminPaymentGatewayConfig')}">PG 설정</a></li>
-	<li class="x_active"|cond="$act == 'dispHotopayAdminNotification'"><a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminNotification')}">알림 설정</a></li>
-	<li class="x_active"|cond="$act == 'dispHotopayAdminProductList' || $act == 'dispHotopayAdminInsertProduct'"><a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminProductList')}">상품 목록</a></li>
-	<li class="x_active"|cond="$act == 'dispHotopayAdminProductExtraInfoIndex'"><a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminProductExtraInfoIndex')}">추가입력폼 설정</a></li>
-	<li class="x_active"|cond="$act == 'dispHotopayAdminPurchaseList' || $act == 'dispHotopayAdminInsertPurchase'"><a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminPurchaseList')}">결제 목록</a></li>
-	<li class="x_active"|cond="$act == 'dispHotopayAdminSubscriptionIndex'"><a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminSubscriptionIndex')}">정기결제 목록</a></li>
-	<li class="x_active"|cond="$act == 'dispHotopayAdminBillingKeyIndex'"><a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminBillingKeyIndex')}">결제수단 목록</a></li>
-	<li class="x_active"|cond="$act == 'dispHotopayAdminCartList'"><a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminCartList')}">카트 목록</a></li>
-</ul>
 
 <!--@if(\Rhymix\Framework\Router::getRewriteLevel() != 2)-->
 <div class="message error">
@@ -51,4 +72,4 @@
     <p>Pro 라이선스 만료까지 {$license_expire_date}일 남았습니다. ({$license_info[1]} 까지) <a href='https://potatosoft.kr/notice/11343' target='_blank'>연장 방법 확인</a></p>
 </div>
 <!--@endif-->
-<!--@endif-->
+<!--@endif-->

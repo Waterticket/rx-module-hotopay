@@ -2,115 +2,140 @@
 <include target="__header.html" />
 
 {@
-$oHotopayAdminModel = getAdminModel('hotopay');
+	$oHotopayAdminModel = getAdminModel('hotopay');
+	$sales_cards = array(
+		array('오늘 매출', date('Y.m.d'), $today, $yesterday, '어제'),
+		array('이번 주 매출', date('m.d', strtotime('monday this week midnight')) . ' ~ ' . date('m.d', strtotime('sunday this week midnight')), $week, $last_week, '지난 주'),
+		array('이번 달 매출', date('Y.m'), $month, $last_month, '지난 달'),
+	);
+	$pending_labels = array('WAITING_FOR_DEPOSIT' => '입금 대기', 'PENDING' => '결제 대기', 'REFUNDING' => '환불 처리중');
+	$pending_icons = array('WAITING_FOR_DEPOSIT' => 'xi-wallet', 'PENDING' => 'xi-time', 'REFUNDING' => 'xi-refresh');
 }
-
-<style>
-.square_container {
-    display: flex;
-    width: 100%;
-}
-
-.dash_square {
-    flex: 1;
-    padding: 10px;
-    border: 1px solid #ccc;
-    border-radius: 5px;
-    margin: 10px;
-    text-align: center;
-    min-height: 150px;
-}
-
-.dash_square .title {
-    font-size: 1.2em;
-}
-
-.dash_square .price {
-    font-size: 2.5em;
-}
-
-.dash_square .comp {
-    font-size: 1.0em;
-}
-
-.dash_square .comp.positive {
-    color: green;
-}
-
-.dash_square .comp.negative {
-    color: red;
-}
-
-.dash_square .comp.neutral {
-    color: gray;
-}
-
-@media screen and (max-width: 1280px) {
-    .square_container {
-        flex-direction: column;
-    }
-}
-
-.hotopay-icon {
-	background-image: url("https://api.hoto.dev/get/hotopay.gif"),
-	url("data:image/gif;base64,R0lGODlhAQABAJAAAP8AAAAAACH5BAUQAAAALAAAAAABAAEAAAICBAEAOw==");
-	background-repeat: no-repeat;
-}
-
-</style>
-<h1>대시보드</h1>
 
 <!--@if(!$isLicenseValid && $total->sum_price > 100000)-->
 <div class="message pro">
-    <p>Hotopay 공식 기술 지원과 빠른 기능 개선을 요청하고 싶으시다면 <a href="https://potatosoft.kr/store/11330" target="_blank">Pro 라이선스를 이용해보세요!</a></p>
+	<p>Hotopay 공식 기술 지원과 빠른 기능 개선을 요청하고 싶으시다면 <a href="https://potatosoft.kr/store/11330" target="_blank">Pro 라이선스를 이용해보세요!</a></p>
 </div>
 <!--@endif-->
-<div class="square_container">
-    <div class="dash_square">
-        <p class="title">오늘의 매출 ({date('Y-m-d', strtotime("today midnight"))})</p>
-        <p class="price">{number_format($today->sum_price)}원</p>
-        <p>{number_format($today->count)}개 판매</p>
-        <p class="comp {$oHotopayAdminModel->getNumberStatus($today->sum_price - $yesterday->sum_price)}"><span title="{number_format($yesterday->sum_price)}원">어제</span>에 비해 {$oHotopayAdminModel->setNumberComp($today->sum_price - $yesterday->sum_price)}원 ({$oHotopayAdminModel->getPercentage($today->sum_price, $yesterday->sum_price)})</p>
-        <p class="comp {$oHotopayAdminModel->getNumberStatus($today->count - $yesterday->count)}"><span title="{number_format($yesterday->count)}개">어제</span>에 비해 {$oHotopayAdminModel->setNumberComp($today->count - $yesterday->count)}개 판매 ({$oHotopayAdminModel->getPercentage($today->count, $yesterday->count)})</p>
-    </div>
-
-    <div class="dash_square">
-        <p class="title">이번 주 매출 ({date('Y-m-d', strtotime('monday this week midnight'))} ~ {date('Y-m-d', strtotime('monday next week midnight') - 1)})</p>
-        <p class="price">{number_format($week->sum_price)}원</p>
-        <p>{number_format($week->count)}개 판매</p>
-        <p class="comp {$oHotopayAdminModel->getNumberStatus($week->sum_price - $last_week->sum_price)}"><span title="{number_format($last_week->sum_price)}원">지난 주</span>에 비해 {$oHotopayAdminModel->setNumberComp($week->sum_price - $last_week->sum_price)}원 ({$oHotopayAdminModel->getPercentage($week->sum_price, $last_week->sum_price)})</p>
-        <p class="comp {$oHotopayAdminModel->getNumberStatus($week->count - $last_week->count)}"><span title="{number_format($last_week->count)}개">지난 주</span>에 비해 {$oHotopayAdminModel->setNumberComp($week->count - $last_week->count)}개 판매 ({$oHotopayAdminModel->getPercentage($week->count, $last_week->count)})</p>
-    </div>
-
-    <div class="dash_square">
-        <p class="title">이번 달 매출 ({date('Y-m-d', strtotime("first day of this month midnight"))} ~ {date('Y-m-d', strtotime("last day of this month midnight"))})</p>
-        <p class="price">{number_format($month->sum_price)}원</p>
-        <p>{number_format($month->count)}개 판매</p>
-        <p class="comp {$oHotopayAdminModel->getNumberStatus($month->sum_price - $last_month->sum_price)}"><span title="{number_format($last_month->sum_price)}원">지난 달</span>에 비해 {$oHotopayAdminModel->setNumberComp($month->sum_price - $last_month->sum_price)}원 ({$oHotopayAdminModel->getPercentage($month->sum_price, $last_month->sum_price)})</p>
-        <p class="comp {$oHotopayAdminModel->getNumberStatus($month->count - $last_month->count)}"><span title="{number_format($last_month->count)}개">지난 달</span>에 비해 {$oHotopayAdminModel->setNumberComp($month->count - $last_month->count)}개 판매 ({$oHotopayAdminModel->getPercentage($month->count, $last_month->count)})</p>
-    </div>
-
-    <div class="dash_square">
-        <p class="title">전체 매출</p>
-        <p class="price">{number_format($total->sum_price)}원</p>
-    </div>
-</div>
-<br>
-<br>
-
-<p>최근 Cron 실행 시각 : <!--@if($hotopay_config->last_cron_execution_time > 0)-->{date('Y-m-d H:i:s', $hotopay_config->last_cron_execution_time)}<!--@else-->아직 데이터가 없습니다.<!--@endif--></p>
-<p>최근 Cron 성공 시각 : <!--@if($hotopay_config->last_cron_execution_success_time > 0)-->{date('Y-m-d H:i:s', $hotopay_config->last_cron_execution_success_time)}<!--@else-->아직 데이터가 없습니다.<!--@endif--></p>
 
 <!--@if($hotopay_config->last_cron_execution_time > 0 && $hotopay_config->last_cron_execution_time + (3 * 24 * 60 * 60) < time())-->
-<p style="color: red;">Cron이 3일 이상 실행되지 않았습니다. 확인해주세요.</p>
+<div class="message error"><p>Cron이 3일 이상 실행되지 않았습니다. 확인해주세요.</p></div>
 <!--@endif-->
 <!--@if($hotopay_config->last_cron_execution_success_time + (3 * 24 * 60 * 60) < $hotopay_config->last_cron_execution_time)-->
-<p style="color: red;">Cron이 3일 이상 성공하지 못했습니다. 확인해주세요.</p>
+<div class="message error"><p>Cron이 3일 이상 성공하지 못했습니다. 확인해주세요.</p></div>
 <!--@endif-->
 
-<hr>
+<div class="ht-stats">
+	<!--@foreach($sales_cards as $card)-->
+	<div class="ht-card ht-stat">
+		<p class="ht-stat-label">{$card[0]} <span>{$card[1]}</span></p>
+		<p class="ht-stat-value">{number_format((int)$card[2]->sum_price)}<small>원</small></p>
+		<p class="ht-stat-sub">{number_format($card[2]->count)}건 판매</p>
+		<p class="ht-stat-comp {$oHotopayAdminModel->getNumberStatus($card[2]->sum_price - $card[3]->sum_price)}" title="{$card[4]} {number_format((int)$card[3]->sum_price)}원">{$card[4]} 대비 {$oHotopayAdminModel->setNumberComp($card[2]->sum_price - $card[3]->sum_price)}원 <span class="nowr">({$oHotopayAdminModel->getPercentage($card[2]->sum_price, $card[3]->sum_price)})</span></p>
+		<p class="ht-stat-comp {$oHotopayAdminModel->getNumberStatus($card[2]->count - $card[3]->count)}" title="{$card[4]} {number_format($card[3]->count)}건">{$card[4]} 대비 {$oHotopayAdminModel->setNumberComp($card[2]->count - $card[3]->count)}건 <span class="nowr">({$oHotopayAdminModel->getPercentage($card[2]->count, $card[3]->count)})</span></p>
+	</div>
+	<!--@endforeach-->
+	<div class="ht-card ht-stat">
+		<p class="ht-stat-label">누적 매출</p>
+		<p class="ht-stat-value">{number_format((int)$total->sum_price)}<small>원</small></p>
+		<p class="ht-stat-sub">전체 {number_format($total->count)}건 판매</p>
+	</div>
+	<div class="ht-card ht-stat">
+		<p class="ht-stat-label">등록 상품</p>
+		<p class="ht-stat-value">{number_format($product_count)}<small>개</small></p>
+		<p class="ht-stat-sub"><a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminProductList')}">상품 목록 보기</a></p>
+	</div>
+</div>
+
+<div class="ht-grid">
+	<section class="ht-card">
+		<div class="ht-card-head">
+			<h2>주간 매출</h2>
+			<span class="ht-muted">최근 7일 · 단위 원</span>
+		</div>
+		<ol class="ht-chart">
+			<!--@foreach($daily_sales as $date => $sales)-->
+			<li title="{$date} · {number_format((int)$sales->sum_price)}원 · {number_format($sales->count)}건">
+				<span class="ht-chart-value">{number_format((int)$sales->sum_price)}</span>
+				<span class="ht-chart-bar" style="height: {round($sales->sum_price / $max_daily_sales * 140)}px"></span>
+				<span class="ht-chart-label">{date('j', strtotime($date))}일</span>
+			</li>
+			<!--@endforeach-->
+		</ol>
+	</section>
+
+	<section class="ht-card">
+		<div class="ht-card-head"><h2>처리 대기</h2></div>
+		<ul class="ht-pending">
+			<!--@foreach($pending_counts as $status => $count)-->
+			<li>
+				<a href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminPurchaseList', 'sort_index', 'pay_status', 'sort_order', 'desc')}">
+					<i class="{$pending_icons[$status]}" aria-hidden="true"></i>
+					<span>{$pending_labels[$status]}</span>
+					<strong>{number_format($count)}</strong>
+				</a>
+			</li>
+			<!--@endforeach-->
+		</ul>
+	</section>
+</div>
+
+<section class="ht-card">
+	<div class="ht-card-head">
+		<h2>최근 주문</h2>
+		<a class="ht-more" href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminPurchaseList')}">전체보기 →</a>
+	</div>
+	<div class="ht-scroll">
+		<table class="x_table">
+			<thead>
+				<tr>
+					<th scope="col">주문번호</th>
+					<th scope="col">주문자</th>
+					<th scope="col">상품</th>
+					<th scope="col" class="ht-num">결제금액</th>
+					<th scope="col">상태</th>
+					<th scope="col">주문일시</th>
+				</tr>
+			</thead>
+			<tbody>
+				<!--@foreach($recent_purchases as $purchase)-->
+				<tr>
+					<td class="nowr"><a class="ht-strong" href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminPurchaseData', 'purchase_srl', $purchase->purchase_srl)}">HT{str_pad($purchase->purchase_srl, 4, '0', STR_PAD_LEFT)}</a></td>
+					<td class="nowr">{MemberModel::getMemberInfoByMemberSrl($purchase->member_srl)->nick_name ?? '-'}</td>
+					<td>{$purchase->title}</td>
+					<td class="nowr ht-num">{number_format($purchase->product_purchase_price)}원</td>
+					<td class="nowr"><span class="paystatus {$purchase->pay_status}">{HotopayModel::payStatusCodeToString($purchase->pay_status)}</span></td>
+					<td class="nowr">{date('Y.m.d H:i', $purchase->regdate)}</td>
+				</tr>
+				<!--@endforeach-->
+				<tr cond="!$recent_purchases">
+					<td colspan="6" class="ht-empty">아직 주문이 없습니다.</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
+</section>
+
+<div class="ht-grid ht-grid-even">
+	<section class="ht-card">
+		<div class="ht-card-head"><h2>Cron 상태</h2></div>
+		<dl class="ht-info">
+			<dt>최근 실행 시각</dt>
+			<dd>{$hotopay_config->last_cron_execution_time > 0 ? date('Y.m.d H:i:s', $hotopay_config->last_cron_execution_time) : '아직 데이터가 없습니다.'}</dd>
+			<dt>최근 성공 시각</dt>
+			<dd>{$hotopay_config->last_cron_execution_success_time > 0 ? date('Y.m.d H:i:s', $hotopay_config->last_cron_execution_success_time) : '아직 데이터가 없습니다.'}</dd>
+		</dl>
+	</section>
+
+	<section class="ht-card">
+		<div class="ht-card-head"><h2>도움말</h2></div>
+		<dl class="ht-info">
+			<dt>Pro 라이선스</dt>
+			<dd><a href="https://potatosoft.kr/store/11330" target="_blank">구매하기</a></dd>
+			<dt>기술지원 및 문의</dt>
+			<dd><a href="https://potatosoft.kr/membership" target="_blank">Pro 요금제 전용</a> <a href="https://github.com/Waterticket/rx-module-hotopay/issues" target="_blank">무료</a></dd>
+		</dl>
+	</section>
+</div>
 
 <div class="hotopay-icon"></div>
-<p>Pro 라이선스는 <a href="https://potatosoft.kr/store/11330" target="_blank">여기서</a> 구매할 수 있습니다!</p>
-<p>사용설명서: <a href="//hotopaydocs.hotoproject.com" target="_blank">문서 확인하기</a></p>
-<p>기술지원 및 문의: <a href="https://potatosoft.kr/membership" target="_blank">Pro 요금제 전용</a> / <a href="https://github.com/Waterticket/rx-module-hotopay/issues" target="_blank">무료</a></p>

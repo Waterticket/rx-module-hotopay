@@ -10,26 +10,31 @@
 	$oHotopayModel = getModel('hotopay');
 }
 
-<style>
-	label, input, select { display:block; margin: 5px;}
-    input.text { margin-bottom:12px; width:95%; padding: .4em; }
-    select { margin-bottom:12px; width:97%; padding: .4em; }
-	input:read-only {background-color: #eee;}
-    fieldset { padding:0; border:0; margin-top:25px; }
-    h1 { font-size: 1.2em; margin: .6em 0; }
-    div#users-contain { width: 350px; margin: 20px 0; }
-    div#users-contain table { margin: 1em 0; border-collapse: collapse; width: 100%; }
-    div#users-contain table td, div#users-contain table th { border: 1px solid #eee; padding: .6em 10px; text-align: left; }
-    .ui-dialog .ui-state-error { padding: .3em; }
-    .validateTips { border: 1px solid transparent; padding: 0.3em; }
-	.ui-dialog-title {font-size: 1.2em;}
-</style>
+<form action="" class="search">
+	<input type="hidden" name="error_return_url" value="" />
+	<input type="hidden" name="module" value="{$module}" />
+	<input type="hidden" name="act" value="{$act}" />
 
-<section class="section">
-	<p class="x_well x_well-small" cond="!$purchase_list">결제 기록이 없습니다</p>
-	<div class="dl_module_block"></div>
+	<select name="search_target" title="{$lang->search_target}">
+		<option value="nick_name" selected|cond="$search_target == 'nick_name'">구매자 닉네임</option>
+		<option value="user_name" selected|cond="$search_target == 'user_name'">구매자 실명</option>
+		<option value="user_id" selected|cond="$search_target == 'user_id'">구매자 아이디</option>
+		<option value="phone_number" selected|cond="$search_target == 'phone_number'">구매자 전화번호</option>
+		<option value="email_address" selected|cond="$search_target == 'email_address'">구매자 이메일</option>
+		<option value="purchase_srl" selected|cond="$search_target == 'purchase_srl'">주문번호</option>
+		<option value="member_srl" selected|cond="$search_target == 'member_srl'">회원번호</option>
+	</select>
+	<input type="text" name="search_keyword" title="검색어" value="{$search_keyword}" />
+	<input type="submit" class="x_btn x_btn-inverse" value="검색">
+</form>
 
-	<table class="x_table x_table-striped x_table-hover" style="margin-top:20px;">
+<section class="ht-card">
+	<div class="ht-card-head">
+		<h2>결제 목록 <em>{number_format($total_count)}건</em></h2>
+		<a class="x_btn x_btn-inverse" href="{getUrl('','module','admin','act','dispHotopayAdminInsertPurchase')}">결제 데이터 등록</a>
+	</div>
+	<div class="ht-scroll">
+	<table class="x_table">
 		<thead>
 			{@
 				$sort_index = Context::get('sort_index');
@@ -39,7 +44,7 @@
             <th scope="col"><a href="{getUrl('sort_index','purchase_srl','sort_order',($sort_order == 'asc') ? 'desc' : 'asc')}">주문 번호<!--@if($sort_index == 'purchase_srl')-->&nbsp;<!--@if($sort_order == 'asc')-->▲<!--@else-->▼<!--@endif--><!--@endif--></a></th>
             <th scope="col">구매자</th>
             <th scope="col">구매 상품</th>
-            <th scope="col"><a href="{getUrl('sort_index','product_purchase_price','sort_order',($sort_order == 'asc') ? 'desc' : 'asc')}">가격<!--@if($sort_index == 'product_purchase_price')-->&nbsp;<!--@if($sort_order == 'asc')-->▲<!--@else-->▼<!--@endif--><!--@endif--></a></th>
+            <th scope="col" class="ht-num"><a href="{getUrl('sort_index','product_purchase_price','sort_order',($sort_order == 'asc') ? 'desc' : 'asc')}">가격<!--@if($sort_index == 'product_purchase_price')-->&nbsp;<!--@if($sort_order == 'asc')-->▲<!--@else-->▼<!--@endif--><!--@endif--></a></th>
             <th scope="col"><a href="{getUrl('sort_index','pay_method','sort_order',($sort_order == 'asc') ? 'desc' : 'asc')}">결제 수단<!--@if($sort_index == 'pay_method')-->&nbsp;<!--@if($sort_order == 'asc')-->▲<!--@else-->▼<!--@endif--><!--@endif--></a></th>
             <th scope="col"><a href="{getUrl('sort_index','pay_status','sort_order',($sort_order == 'asc') ? 'desc' : 'asc')}">결제 상태<!--@if($sort_index == 'pay_status')-->&nbsp;<!--@if($sort_order == 'asc')-->▲<!--@else-->▼<!--@endif--><!--@endif--></a></th>
             <th scope="col">상태 변경</th>
@@ -53,42 +58,49 @@
             $member_data = $oMemberModel->getMemberInfoByMemberSrl($val->member_srl);
         }
 		<tr>
-			<td>HT{str_pad($val->purchase_srl, 4, "0", STR_PAD_LEFT)}</td>
-			<td><a href="#popup_menu_area" class="member_{$val->member_srl}">{$member_data->nick_name}</a> ({$val->member_srl})</td>
+			<td class="nowr ht-strong">HT{str_pad($val->purchase_srl, 4, "0", STR_PAD_LEFT)}</td>
+			<td class="nowr"><a href="#popup_menu_area" class="member_{$val->member_srl}">{$member_data->nick_name}</a> ({$val->member_srl})</td>
             <td>{$val->is_billing == 'Y' ? '(정기) ' : ''}{$val->title}</td>
-            <td>₩{number_format($val->product_purchase_price)}</td>
-            <td>{$oHotopayModel->purchaseMethodToString($val->pay_method)}</td>
+            <td class="nowr ht-num">{number_format($val->product_purchase_price)}원</td>
+            <td class="nowr">{$oHotopayModel->purchaseMethodToString($val->pay_method)}</td>
             <td><span class="paystatus {$val->pay_status}">{$oHotopayModel->payStatusCodeToString($val->pay_status)}</span></td>
 			<td>
+				<div class="ht-actions">
 				<!--@if(in_array($val->pay_status, ['PENDING', 'WAITING_FOR_DEPOSIT']))-->
-				<form action="./" method="post" style="display:inline" onsubmit="return confirm('정상 결제 처리를 하시겠습니까?');">
+				<form action="./" method="post" onsubmit="return confirm('정상 결제 처리를 하시겠습니까?');">
 					<input type="hidden" name="module" value="hotopay" />
 					<input type="hidden" name="act" value="procHotopayAdminPurchaseStatusChange" />
 					<input type="hidden" name="purchase_srl" value="{$val->purchase_srl}" />
 					<input type="hidden" name="status" value="DONE" />
 					<input type="hidden" name="success_return_url" value="{getRequestUriByServerEnviroment()}" />
-					<button type="submit" class="btn">결제 확정하기</button>
+					<button type="submit" class="x_btn">결제 확정하기</button>
 				</form>
 				<!--@endif-->
 				<!--@if($val->pay_status === 'PENDING' && !empty(json_decode($val->pay_data ?? '')->approval_unknown))-->
-				<form action="./" method="post" style="display:inline" onsubmit="return confirm('PG사에서 결제되지 않은 것을 확인하셨습니까? 주문을 취소하고 재고와 포인트를 반환합니다.');">
+				<form action="./" method="post" onsubmit="return confirm('PG사에서 결제되지 않은 것을 확인하셨습니까? 주문을 취소하고 재고와 포인트를 반환합니다.');">
 					<input type="hidden" name="module" value="hotopay" />
 					<input type="hidden" name="act" value="procHotopayAdminPurchaseStatusChange" />
 					<input type="hidden" name="purchase_srl" value="{$val->purchase_srl}" />
 					<input type="hidden" name="status" value="CANCEL_UNPAID" />
 					<input type="hidden" name="success_return_url" value="{getRequestUriByServerEnviroment()}" />
-					<button type="submit" class="btn">미결제 확인 후 취소</button>
+					<button type="submit" class="x_btn">미결제 확인 후 취소</button>
 				</form>
 				<!--@endif-->
-				<!--@if(in_array($val->pay_status, ['DONE', 'APPROVED', 'REFUNDING']))-->&nbsp;<input type="button" class="btn btn-danger" value="{$val->pay_status === 'REFUNDING' ? '환불 재시도' : '환불하기'}" onclick="opendialog({json_encode('HT' . str_pad($val->purchase_srl, 4, '0', STR_PAD_LEFT), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape}, {(int)$val->product_purchase_price}, {json_encode($val->pay_method ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape}, {json_encode($val->is_billing ?? 'N', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape}, {$val->pay_status === 'REFUNDING' ? 'true' : 'false'});" style="color: #ff4757;" /><!--@endif-->
+				<!--@if(in_array($val->pay_status, ['DONE', 'APPROVED', 'REFUNDING']))--><input type="button" class="x_btn x_btn-danger" value="{$val->pay_status === 'REFUNDING' ? '환불 재시도' : '환불하기'}" onclick="opendialog({json_encode('HT' . str_pad($val->purchase_srl, 4, '0', STR_PAD_LEFT), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape}, {(int)$val->product_purchase_price}, {json_encode($val->pay_method ?? '', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape}, {json_encode($val->is_billing ?? 'N', JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT)|escape}, {$val->pay_status === 'REFUNDING' ? 'true' : 'false'});" /><!--@endif-->
+				</div>
 			</td>
-            <td>{date("Y-m-d H:i:s",$val->regdate)}</td>
-            <td><a href="{getUrl('','module','admin','act','dispHotopayAdminPurchaseData','purchase_srl',$val->purchase_srl)}">데이터</a></td>
+            <td class="nowr">{date("Y.m.d H:i",$val->regdate)}</td>
+            <td class="nowr"><a class="x_btn" href="{getUrl('','module','admin','act','dispHotopayAdminPurchaseData','purchase_srl',$val->purchase_srl)}">데이터</a></td>
 		</tr>
 		<!--@end-->
+		<tr cond="!$purchase_list">
+			<td colspan="9" class="ht-empty">결제 기록이 없습니다.</td>
+		</tr>
 		</tbody>
 	</table>
+	</div>
 
+	<div class="ht-card-foot">
 	<form action="" class="x_pagination">
 		<input type="hidden" name="error_return_url" value="" />
 		<input type="hidden" name="module" value="{$module}" />
@@ -127,28 +139,7 @@
 			<li class="x_disabled"|cond="$page == $page_navigation->last_page"><a href="{getUrl('page', $page_navigation->last_page)}" title="{$page_navigation->last_page}">{$lang->last_page} &raquo;</a></li>
 		</ul>
 	</form>
-
-	<form action="" class="search">
-		<input type="hidden" name="error_return_url" value="" />
-		<input type="hidden" name="module" value="{$module}" />
-		<input type="hidden" name="act" value="{$act}" />
-
-		<select name="search_target">
-			<option value="nick_name" selected|cond="$search_target == 'nick_name'">구매자 닉네임</option>
-			<option value="user_name" selected|cond="$search_target == 'user_name'">구매자 실명</option>
-			<option value="user_id" selected|cond="$search_target == 'user_id'">구매자 아이디</option>
-			<option value="phone_number" selected|cond="$search_target == 'phone_number'">구매자 전화번호</option>
-			<option value="email_address" selected|cond="$search_target == 'email_address'">구매자 이메일</option>
-			<option value="purchase_srl" selected|cond="$search_target == 'purchase_srl'">주문번호</option>
-			<option value="member_srl" selected|cond="$search_target == 'member_srl'">회원번호</option>
-		</select>
-		<input type="text" name="search_keyword" value="{$search_keyword}" />
-		<input type="submit" class="x_btn x_btn-inverse" style="margin-top: -10px" value="검색">
-	</form>
-
-	<span class="x_pull-right x_btn-group">
-		<a class="x_btn x_btn-inverse" href="{getUrl('','module','admin','act','dispHotopayAdminInsertPurchase')}">결제 데이터 등록</a>
-	</span>
+	</div>
 </section>
 
 <div id="dialog" title="주문 취소" style="display: none;">
@@ -207,7 +198,7 @@
 		</div>
    
 		<!-- Allow form submission with keyboard without duplicating the dialog button -->
-		<input type="submit" tabindex="-1" style="width: 100%; padding: 5px; margin-top: 15px; margin-bottom: 10px;" value="환불 처리">
+		<input type="submit" tabindex="-1" value="환불 처리">
 	  </fieldset>
 	</form>
 </div>

@@ -1,17 +1,26 @@
 <config autoescape="on" />
 <include target="__header.html" />
 
-<h1>결제 데이터</h1>
+<section class="ht-card">
+	<div class="ht-card-head">
+		<h2>주문 정보</h2>
+		<a class="x_btn" href="{getUrl('', 'module', 'admin', 'act', 'dispHotopayAdminPurchaseList')}">목록</a>
+	</div>
+	<dl class="ht-data">
+		<!--@foreach($purchase_data as $inc => $data)-->
+		{@ if($inc == 'pay_data'): $data=print_r(json_decode($data), true); endif;}
+		<dt>{$inc|escape}</dt>
+		<dd><pre><code>{$data|escape}</code></pre></dd>
+		<!--@endforeach-->
+	</dl>
+</section>
 
-<!--@foreach($purchase_data as $inc => $data)-->
-{@ if($inc == 'pay_data'): $data=print_r(json_decode($data), true); endif;}
-<p>{$inc|escape}: </p>
-<pre><code>{$data|escape}</code></pre>
-<br>
-<!--@endforeach-->
-
-<!--@foreach($purchase_extra_info as $data)-->
-<p>{$data->title|escape} ({$data->key_name|escape} / {$data->type|escape}): </p>
-<pre><code>{$data->value|escape}</code></pre>
-<br>
-<!--@endforeach-->
+<section class="ht-card" cond="$purchase_extra_info">
+	<div class="ht-card-head"><h2>추가 입력 정보</h2></div>
+	<dl class="ht-data">
+		<!--@foreach($purchase_extra_info as $data)-->
+		<dt>{$data->title|escape} ({$data->key_name|escape} / {$data->type|escape})</dt>
+		<dd><pre><code>{$data->value|escape}</code></pre></dd>
+		<!--@endforeach-->
+	</dl>
+</section>

@@ -1,6 +1,5 @@
 <config autoescape="on" />
 <include target="__header.html" />
-<h1>입력폼 수정</h1>
 
 <div cond="$XE_VALIDATOR_MESSAGE" class="message {$XE_VALIDATOR_MESSAGE_TYPE}">
     <p>{$XE_VALIDATOR_MESSAGE}</p>
@@ -13,6 +12,9 @@
 	<div class="message {$XE_VALIDATOR_MESSAGE_TYPE}" cond="$XE_VALIDATOR_MESSAGE">
 		<p>{$XE_VALIDATOR_MESSAGE}</p>
 	</div>
+
+    <section class="section">
+    <h1>입력폼 정보</h1>
     <div class="x_control-group">
         <label class="x_control-label" for="info_srl">{$lang->info_srl}</label>
         <div class="x_controls">
@@ -98,6 +100,7 @@
             <span>{$productextrainfo->regdate}</span>
         </div>
     </div>
+    </section>
 
     <div class="btnArea x_clearfix">
         <button type="submit" class="x_btn x_btn-primary x_pull-right">{$lang->cmd_registration}</button>

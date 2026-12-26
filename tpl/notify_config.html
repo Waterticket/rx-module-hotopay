@@ -11,11 +11,17 @@
 		<p>{$XE_VALIDATOR_MESSAGE}</p>
 	</div>
 
-	<table class="ht-table">
+	<section class="ht-card">
+	<div class="ht-card-head">
+		<h2>알림 문구 예약어</h2>
+		<span class="ht-muted">쪽지·메일·SMS 내용에 사용할 수 있습니다.</span>
+	</div>
+	<div class="ht-scroll">
+	<table class="x_table">
 		<thead>
 		  <tr>
-			<th>예약어<br></th>
-			<th>설명<br></th>
+			<th scope="col">예약어</th>
+			<th scope="col">설명</th>
 		  </tr>
 		</thead>
 		<tbody>
@@ -45,15 +51,17 @@
 		  </tr>
 		</tbody>
 	</table>
+	</div>
+	</section>
 
 	<section class="section">
 		<h1>결제완료 알림 설정</h1>
 		<div class="x_control-group">
 			<label class="x_control-label">알림 전송 수단</label>
 			<div class="x_controls">
-				<label class="no-block"><input type="checkbox" name="purchase_success_notification_method[]" id="purchase_success_notification_method_1" value="1" checked="checked"|cond="in_array(1, $hotopay_config->purchase_success_notification_method)"> 쪽지</label>&nbsp;&nbsp;&nbsp;&nbsp;
-                <label class="no-block"><input type="checkbox" name="purchase_success_notification_method[]" id="purchase_success_notification_method_2" value="2" checked="checked"|cond="in_array(2, $hotopay_config->purchase_success_notification_method)"> 메일</label>&nbsp;&nbsp;&nbsp;&nbsp;
-                <label class="no-block"><input type="checkbox" name="purchase_success_notification_method[]" id="purchase_success_notification_method_3" value="3" checked="checked"|cond="in_array(3, $hotopay_config->purchase_success_notification_method)"> SMS</label>&nbsp;
+				<label class="no-block"><input type="checkbox" name="purchase_success_notification_method[]" id="purchase_success_notification_method_1" value="1" checked="checked"|cond="in_array(1, $hotopay_config->purchase_success_notification_method)"> 쪽지</label>
+                <label class="no-block"><input type="checkbox" name="purchase_success_notification_method[]" id="purchase_success_notification_method_2" value="2" checked="checked"|cond="in_array(2, $hotopay_config->purchase_success_notification_method)"> 메일</label>
+                <label class="no-block"><input type="checkbox" name="purchase_success_notification_method[]" id="purchase_success_notification_method_3" value="3" checked="checked"|cond="in_array(3, $hotopay_config->purchase_success_notification_method)"> SMS</label>
                 <br>
 				<p class="x_help-block">결제 완료 알림을 회원에게 전송할 수단입니다.</p>
 			</div>
@@ -108,9 +116,9 @@
 		<div class="x_control-group">
 			<label class="x_control-label">알림 전송 수단</label>
 			<div class="x_controls">
-				<label class="no-block"><input type="checkbox" name="purchase_account_notification_method[]" id="purchase_account_notification_method_1" value="1" checked="checked"|cond="in_array(1, $hotopay_config->purchase_account_notification_method)"> 쪽지</label>&nbsp;&nbsp;&nbsp;&nbsp;
-                <label class="no-block"><input type="checkbox" name="purchase_account_notification_method[]" id="purchase_account_notification_method_2" value="2" checked="checked"|cond="in_array(2, $hotopay_config->purchase_account_notification_method)"> 메일</label>&nbsp;&nbsp;&nbsp;&nbsp;
-                <label class="no-block"><input type="checkbox" name="purchase_account_notification_method[]" id="purchase_account_notification_method_3" value="3" checked="checked"|cond="in_array(3, $hotopay_config->purchase_account_notification_method)"> SMS</label>&nbsp;
+				<label class="no-block"><input type="checkbox" name="purchase_account_notification_method[]" id="purchase_account_notification_method_1" value="1" checked="checked"|cond="in_array(1, $hotopay_config->purchase_account_notification_method)"> 쪽지</label>
+                <label class="no-block"><input type="checkbox" name="purchase_account_notification_method[]" id="purchase_account_notification_method_2" value="2" checked="checked"|cond="in_array(2, $hotopay_config->purchase_account_notification_method)"> 메일</label>
+                <label class="no-block"><input type="checkbox" name="purchase_account_notification_method[]" id="purchase_account_notification_method_3" value="3" checked="checked"|cond="in_array(3, $hotopay_config->purchase_account_notification_method)"> SMS</label>
                 <br>
 				<p class="x_help-block">결제 완료 알림을 회원에게 전송할 수단입니다.</p>
 			</div>
@@ -165,9 +173,9 @@
 		<div class="x_control-group">
 			<label class="x_control-label">알림 전송 수단</label>
 			<div class="x_controls">
-				<label class="no-block"><input type="checkbox" name="purchase_refund_notification_method[]" id="purchase_refund_notification_method_1" value="1" checked="checked"|cond="in_array(1, $hotopay_config->purchase_refund_notification_method)"> 쪽지</label>&nbsp;&nbsp;&nbsp;&nbsp;
-                <label class="no-block"><input type="checkbox" name="purchase_refund_notification_method[]" id="purchase_refund_notification_method_2" value="2" checked="checked"|cond="in_array(2, $hotopay_config->purchase_refund_notification_method)"> 메일</label>&nbsp;&nbsp;&nbsp;&nbsp;
-                <label class="no-block"><input type="checkbox" name="purchase_refund_notification_method[]" id="purchase_refund_notification_method_3" value="3" checked="checked"|cond="in_array(3, $hotopay_config->purchase_refund_notification_method)"> SMS</label>&nbsp;
+				<label class="no-block"><input type="checkbox" name="purchase_refund_notification_method[]" id="purchase_refund_notification_method_1" value="1" checked="checked"|cond="in_array(1, $hotopay_config->purchase_refund_notification_method)"> 쪽지</label>
+                <label class="no-block"><input type="checkbox" name="purchase_refund_notification_method[]" id="purchase_refund_notification_method_2" value="2" checked="checked"|cond="in_array(2, $hotopay_config->purchase_refund_notification_method)"> 메일</label>
+                <label class="no-block"><input type="checkbox" name="purchase_refund_notification_method[]" id="purchase_refund_notification_method_3" value="3" checked="checked"|cond="in_array(3, $hotopay_config->purchase_refund_notification_method)"> SMS</label>
                 <br>
 				<p class="x_help-block">결제 완료 알림을 회원에게 전송할 수단입니다.</p>
 			</div>
@@ -230,10 +238,10 @@
 		<div class="x_control-group">
 			<label class="x_control-label">수신할 결제 상태</label>
 			<div class="x_controls">
-				<label class="no-block"><input type="checkbox" name="admin_mailing_status[]" id="admin_mailing_status_n_account_pending" value="N_ACCOUNT_PENDING" checked="checked"|cond="in_array('N_ACCOUNT_PENDING', $hotopay_config->admin_mailing_status)"> 무통장입금 대기</label>&nbsp;&nbsp;&nbsp;&nbsp;
-				<label class="no-block"><input type="checkbox" name="admin_mailing_status[]" id="admin_mailing_status_done" value="DONE" checked="checked"|cond="in_array('DONE', $hotopay_config->admin_mailing_status)"> 결제 완료</label>&nbsp;&nbsp;&nbsp;&nbsp;
-				<label class="no-block"><input type="checkbox" name="admin_mailing_status[]" id="admin_mailing_status_billing_done" value="BILLING_DONE" checked="checked"|cond="in_array('BILLING_DONE', $hotopay_config->admin_mailing_status)"> 정기결제 완료</label>&nbsp;&nbsp;&nbsp;&nbsp;
-                <label class="no-block"><input type="checkbox" name="admin_mailing_status[]" id="admin_mailing_status_refunded" value="REFUNDED" checked="checked"|cond="in_array('REFUNDED', $hotopay_config->admin_mailing_status)"> 환불</label>&nbsp;
+				<label class="no-block"><input type="checkbox" name="admin_mailing_status[]" id="admin_mailing_status_n_account_pending" value="N_ACCOUNT_PENDING" checked="checked"|cond="in_array('N_ACCOUNT_PENDING', $hotopay_config->admin_mailing_status)"> 무통장입금 대기</label>
+				<label class="no-block"><input type="checkbox" name="admin_mailing_status[]" id="admin_mailing_status_done" value="DONE" checked="checked"|cond="in_array('DONE', $hotopay_config->admin_mailing_status)"> 결제 완료</label>
+				<label class="no-block"><input type="checkbox" name="admin_mailing_status[]" id="admin_mailing_status_billing_done" value="BILLING_DONE" checked="checked"|cond="in_array('BILLING_DONE', $hotopay_config->admin_mailing_status)"> 정기결제 완료</label>
+                <label class="no-block"><input type="checkbox" name="admin_mailing_status[]" id="admin_mailing_status_refunded" value="REFUNDED" checked="checked"|cond="in_array('REFUNDED', $hotopay_config->admin_mailing_status)"> 환불</label>
 				<p class="x_help-block">관리자 알림으로 받을 결제 상태를 선택해주세요.</p>
 			</div>
 		</div>

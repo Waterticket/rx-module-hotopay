@@ -26,6 +26,9 @@
         <column name="hotopay_product_option.status" alias="option_status" />
     </columns>
     <conditions>
+        <condition operation="in" column="hotopay_cart.member_srl" var="member_srl" filter="number" />
+        <condition operation="equal" column="hotopay_cart.product_srl" var="product_srl" filter="number" pipe="and" />
+        <condition operation="like" column="hotopay_product.product_name" var="product_name" pipe="and" />
     </conditions>
     <navigation>
         <index var="sort_index" default="cart_item_srl" order="order_type" />

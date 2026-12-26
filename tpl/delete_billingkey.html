@@ -1,7 +1,6 @@
 <config autoescape="on" />
 <include target="__header.html" />
 
-<h1>BillingKey Delete</h1>
 
 <div cond="$XE_VALIDATOR_MESSAGE" class="message {$XE_VALIDATOR_MESSAGE_TYPE}">
     <p>{$XE_VALIDATOR_MESSAGE}</p>
@@ -14,6 +13,9 @@
 	<div class="message {$XE_VALIDATOR_MESSAGE_TYPE}" cond="$XE_VALIDATOR_MESSAGE">
 		<p>{$XE_VALIDATOR_MESSAGE}</p>
 	</div>
+
+    <section class="section">
+    <h1>삭제할 결제수단</h1>
     <div class="x_control-group">
         <label class="x_control-label" for="key_idx">{$lang->key_idx}</label>
         <div class="x_controls">
@@ -92,7 +94,7 @@
             <p>{$billingkey->regdate}</p>
         </div>
     </div>
-
+    </section>
 
     <div class="btnArea x_clearfix">
         <button type="submit" class="x_btn x_btn-primary x_pull-right">삭제</button>
